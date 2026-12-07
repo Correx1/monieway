@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#14532D">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>MonieWay — Customers</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/css/tailwind.css">
+</head>
+<body>
+  <div id="agent-shell" class="min-h-screen bg-bg text-text flex overflow-x-hidden" data-shell="agent">
+    <aside class="hidden md:block fixed top-0 left-0 bottom-0 w-[264px] mw-dark-sidebar border-r"></aside>
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen md:pl-[264px]">
+      <header class="sticky top-0 z-30 h-[76px] mw-dark-topbar border-b border-white/10"></header>
+      <main class="flex-1"></main>
+    </div>
+  </div>
+  <script type="module" src="/src/js/agent/customers.js"></script>
+</body>
+</html>

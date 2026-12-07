@@ -1,0 +1,23 @@
+{
+  "name": "monieway-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "chart.js": "^4.6.2",
+    "dayjs": "^1.11.23",
+    "html5-qrcode": "^2.3.8",
+    "lucide": "^1.87.0",
+    "qrcode": "^1.5.4"
+  }
+}

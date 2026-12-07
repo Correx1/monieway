@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MonieWay — Collections</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/css/tailwind.css">
+</head>
+<body>
+  <div id="admin-shell" class="min-h-screen bg-bg text-text flex" data-shell="admin">
+    <div id="sidebar-mount"></div>
+    <div id="admin-main-col" class="flex-1 min-w-0 flex flex-col transition-all duration-150 md:pl-[240px]">
+      <div id="topbar-mount"></div>
+      <div id="preview-banner" class="hidden"></div>
+      <main id="admin-main" class="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto space-y-6">
+        <header id="page-header" class="space-y-2">
+          <div id="page-breadcrumb"></div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <h1 id="page-title" class="page-title">Collections</h1>
+              <p id="page-subtitle" class="text-[13px] text-text-muted"></p>
+            </div>
+            <div id="page-actions" class="flex items-center gap-2"></div>
+          </div>
+        </header>
+        <div id="page-content" class="space-y-6"></div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="/src/js/admin/collections.js"></script>
+</body>
+</html>

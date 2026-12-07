@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MonieWay — Admin Sign In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/css/tailwind.css">
+</head>
+<body>
+  <div class="min-h-screen relative overflow-hidden bg-surface flex flex-col auth-workspace" data-shell="auth">
+    <header class="relative z-20 px-6 sm:px-10 pt-5 flex items-center justify-end h-14 shrink-0">
+      <div id="demo-dropdown-mount"></div>
+    </header>
+
+    <main class="relative z-10 flex-1 flex items-center w-full max-w-[1320px] mx-auto px-6 sm:px-12 lg:px-16 xl:px-20 py-6">
+      <div class="w-full max-w-[390px] mx-auto lg:mx-0">
+        <div class="flex justify-center mb-6">
+          <img id="brand-logo" src="/logo.png" alt="MonieWay" class="h-24 w-auto object-contain shrink-0">
+        </div>
+
+        <section class="auth-card p-6 sm:p-8 space-y-5">
+          <h1 class="text-[20px] font-semibold tracking-tight text-text text-center">Admin Sign In</h1>
+
+          <div id="auth-error-banner" role="alert" class="hidden auth-error-banner px-3.5 py-2.5 text-[13px] font-medium text-center"></div>
+
+          <form id="signin-form" class="space-y-4" novalidate>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="login-email" class="label mb-0 text-[13px] font-medium text-text">Email address</label>
+              </div>
+              <input
+                id="login-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                placeholder="founder@monieway.ng"
+                class="input"
+              >
+              <p id="login-email-error" class="hidden text-[12px] text-danger" aria-live="polite"></p>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="login-password" class="label mb-0 text-[13px] font-medium text-text">Password</label>
+              </div>
+              <div class="relative">
+                <input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Enter password"
+                  class="input pr-10"
+                >
+                <button
+                  type="button"
+                  data-toggle-password="login-password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                  class="absolute inset-y-0 right-0 px-3 inline-flex items-center justify-center text-text-muted hover:text-text cursor-pointer"
+                ></button>
+              </div>
+              <p id="login-password-error" class="hidden text-[12px] text-danger" aria-live="polite"></p>
+            </div>
+
+            <button id="signin-submit" type="submit" class="btn btn-primary w-full btn-auth justify-center mt-1">
+              Sign In
+            </button>
+          </form>
+        </section>
+
+        <p class="mt-5 text-center text-[12px] text-text-muted">
+          By signing in, you agree to our Terms of Service and Privacy Policy.
+        </p>
+        <p id="brand-copyright" class="mt-2 text-center text-[12px] text-text-muted">
+          &copy; 2026 MonieWay
+        </p>
+      </div>
+    </main>
+
+    <aside aria-hidden="true" class="fixed inset-0 w-full h-full pointer-events-none select-none z-0">
+      <img src="/auth-hero.jpg" alt="" class="w-full h-full object-cover object-right-bottom">
+    </aside>
+  </div>
+
+  <script type="module" src="/src/js/admin/login.js"></script>
+</body>
+</html>

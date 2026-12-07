@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MonieWay — Session Expired</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/css/tailwind.css">
+</head>
+<body>
+  <main class="min-h-screen flex items-center justify-center p-4 bg-bg" data-shell="public">
+    <div class="w-full max-w-[420px] space-y-4">
+      <div class="flex items-center">
+        <img id="brand-logo" src="/logo.png" alt="MonieWay" class="h-10 w-auto object-contain shrink-0">
+      </div>
+      <section class="card space-y-3">
+        <h1 class="page-title">Session expired</h1>
+        <p class="text-[14px] text-text-muted">Your session has expired. Sign in again to continue.</p>
+        <div class="flex flex-wrap items-center gap-2 pt-2">
+          <button id="expired-signin-btn" type="button" class="btn btn-primary btn-sm">Sign in again</button>
+          <button id="expired-switch-btn" type="button" class="btn btn-secondary btn-sm">Switch account</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/src/js/core/session-expired.js"></script>
+</body>
+</html>
