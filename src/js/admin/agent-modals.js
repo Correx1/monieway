@@ -66,7 +66,7 @@ export async function openAgentFormModal({ agent = null, onSaved } = {}) {
     value: agent?.status || 'active',
     options: [
       { value: 'active', label: 'Active' },
-      { value: 'inactive', label: 'Inactive' }
+      { value: 'inactive', label: 'Inactive (paused)' }
     ]
   });
 
@@ -120,40 +120,49 @@ export async function openAgentFormModal({ agent = null, onSaved } = {}) {
   errEl.className = 'field-error hidden';
 
   const form = document.createElement('div');
-  form.className = 'space-y-3';
+  form.className = 'space-y-4';
+
+  const makeSection = (heading, children) => {
+    const sec = document.createElement('div');
+    sec.className = 'p-3.5 rounded-[var(--radius)] border border-border bg-surface-muted/30 space-y-3';
+    const title = document.createElement('div');
+    title.className = 'text-[11.5px] font-semibold uppercase tracking-wider text-text-muted';
+    title.textContent = heading;
+    sec.append(title, ...children);
+    return sec;
+  };
+
+  const rowIdentity = document.createElement('div');
+  rowIdentity.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+  rowIdentity.append(
+    renderFormField({ label: 'Agent full name', required: true, control: nameInput }),
+    renderFormField({ label: 'Phone number', required: true, control: phoneInput })
+  );
+
+  const rowTerritory = document.createElement('div');
+  rowTerritory.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+  rowTerritory.append(
+    renderFormField({ label: 'Collection zone', control: zoneInput }),
+    renderFormField({ label: 'Region', hint: 'Single region for Phase 1', control: regionInput })
+  );
+
+  const rowTargets = document.createElement('div');
+  rowTargets.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+  rowTargets.append(
+    renderFormField({ label: 'Daily collection target', required: true, control: targetMoney.element }),
+    renderFormField({ label: 'Account status', control: statusSelect })
+  );
+
   form.append(
-    (() => {
-      const grid = document.createElement('div');
-      grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
-      grid.append(
-        renderFormField({ label: 'Agent full name', required: true, control: nameInput }),
-        renderFormField({ label: 'Phone number', required: true, control: phoneInput })
-      );
-      return grid;
-    })(),
-    (() => {
-      const grid = document.createElement('div');
-      grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
-      grid.append(
-        renderFormField({ label: 'Collection zone', control: zoneInput }),
-        renderFormField({ label: 'Region', hint: 'Single region for Phase 1', control: regionInput })
-      );
-      return grid;
-    })(),
-    (() => {
-      const grid = document.createElement('div');
-      grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
-      grid.append(
-        renderFormField({ label: 'Daily collection target', required: true, control: targetMoney.element }),
-        renderFormField({ label: 'Status', control: statusSelect })
-      );
-      return grid;
-    })(),
-    renderFormField({
-      label: 'Device policy (placeholder)',
-      hint: 'Deferred to backend device enforcement',
-      control: deviceInput
-    }),
+    makeSection('Identity & territory', [rowIdentity, rowTerritory]),
+    makeSection('Target, status & device', [
+      rowTargets,
+      renderFormField({
+        label: 'Device policy (placeholder)',
+        hint: 'Deferred to backend device enforcement',
+        control: deviceInput
+      })
+    ]),
     overrideBox,
     errEl
   );
@@ -201,7 +210,7 @@ export async function openAgentFormModal({ agent = null, onSaved } = {}) {
           ? await agentsService.update(agent.id, payload)
           : await agentsService.create(payload);
         modal.close();
-        toast(isEdit ? 'Agent updated' : 'Agent created');
+        toast.success(isEdit ? 'Agent updated' : 'Agent created');
         onSaved?.(saved);
       } catch (err) {
         errEl.textContent = err?.message || 'Unable to save agent.';
