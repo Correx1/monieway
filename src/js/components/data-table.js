@@ -43,6 +43,7 @@ const DANGER_BADGE_VALUES = new Set([
 
 const WARNING_BADGE_VALUES = new Set([
   'pending',
+  'submitted',
   'pending adjustment',
   'pending-adjustment',
   'in progress',
@@ -60,6 +61,10 @@ const INFO_BADGE_VALUES = new Set([
   'surplus',
   'unused',
   'low',
+  'verification',
+  'screening',
+  'committee review',
+  'committee_review',
   'edit',
   'reversal',
   'admin',
@@ -487,7 +492,7 @@ export function createDataTable(config) {
     const hasRowActions = permittedRowActions.length > 0 && state.items.some((row) => getVisibleRowItems(row).length > 0);
     if (hasRowActions) {
       const thAct = document.createElement('th');
-      thAct.className = 'w-[110px] text-right';
+      thAct.className = 'w-[1%] whitespace-nowrap text-right';
       thAct.textContent = 'Actions';
       headRow.appendChild(thAct);
     }
@@ -540,7 +545,7 @@ export function createDataTable(config) {
 
       if (hasRowActions) {
         const tdAct = document.createElement('td');
-        tdAct.className = 'text-right';
+        tdAct.className = 'text-right whitespace-nowrap';
         tdAct.addEventListener('click', (e) => e.stopPropagation());
 
         const itemsForRow = getVisibleRowItems(row).map((act) => ({
@@ -552,7 +557,18 @@ export function createDataTable(config) {
           onClick: () => act.onClick(row)
         }));
 
-        if (itemsForRow.length > 0) {
+        if (itemsForRow.length === 1) {
+          const single = itemsForRow[0];
+          tdAct.appendChild(renderButton({
+            label: single.label,
+            icon: single.icon || '',
+            variant: single.danger ? 'danger' : 'secondary',
+            size: 'sm',
+            disabled: single.disabled,
+            className: 'whitespace-nowrap',
+            onClick: () => single.onClick()
+          }));
+        } else if (itemsForRow.length > 1) {
           tdAct.appendChild(renderDropdownMenu({
             triggerLabel: 'Action',
             triggerIcon: 'chevron-down',

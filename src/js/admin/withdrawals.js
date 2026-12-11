@@ -504,20 +504,67 @@ async function initWithdrawalsPage() {
     ],
     columns: [
       { key: 'createdAt', label: 'Requested', type: 'date', sortable: true },
-      { key: 'customerName', label: 'Customer', sortable: true },
-      { key: 'bookletId', label: bookletLabel, sortable: true, render: (v) => formatBookletId(v) },
+      {
+        key: 'customerName',
+        label: 'Customer',
+        sortable: true,
+        render: (v) => {
+          const span = document.createElement('span');
+          span.className = 'font-medium text-text whitespace-nowrap';
+          span.textContent = v || '—';
+          return span;
+        }
+      },
+      {
+        key: 'bookletId',
+        label: bookletLabel,
+        sortable: true,
+        render: (v) => {
+          const span = document.createElement('span');
+          span.className = 'font-mono text-[12.5px] text-text whitespace-nowrap';
+          span.textContent = formatBookletId(v);
+          return span;
+        }
+      },
       { key: 'type', label: 'Type', sortable: true, render: (v) => (v === 'matured' ? 'Matured' : 'Early') },
-      { key: 'principal', label: 'Principal', type: 'money', sortable: true },
-      { key: 'interestEarned', label: interestLabel, type: 'money', sortable: true },
-      { key: 'interestForfeited', label: 'Forfeited', type: 'money', sortable: true },
-      { key: 'payable', label: 'Payable', type: 'money', sortable: true },
-      { key: 'status', label: 'Status', sortable: true, render: (v) => STATUS_LABELS[v] || v },
-      { key: 'origin', label: 'Origin', render: (v) => ORIGIN_LABELS[v] || v }
+      {
+        key: 'payable',
+        label: 'Payable',
+        type: 'money',
+        sortable: true,
+        render: (v, row) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'flex flex-col items-end leading-tight';
+
+          const amount = document.createElement('span');
+          amount.className = 'font-semibold tabular-nums text-text whitespace-nowrap';
+          amount.textContent = formatMoney(v);
+          wrap.appendChild(amount);
+
+          const forfeited = Number(row.interestForfeited || 0);
+          const earned = Number(row.interestEarned || 0);
+          if (forfeited > 0) {
+            const sub = document.createElement('span');
+            sub.className = 'text-[11px] font-normal text-amber-700 tabular-nums whitespace-nowrap';
+            sub.textContent = `−${formatMoney(forfeited)} forfeited`;
+            wrap.appendChild(sub);
+          } else if (earned > 0) {
+            const sub = document.createElement('span');
+            sub.className = 'text-[11px] font-normal text-emerald-700 tabular-nums whitespace-nowrap';
+            sub.textContent = `+${formatMoney(earned)} ${interestLabel.toLowerCase()}`;
+            wrap.appendChild(sub);
+          }
+
+          return wrap;
+        }
+      },
+      { key: 'status', label: 'Status', sortable: true, render: (v) => STATUS_LABELS[v] || v }
     ],
     can: (perm) => can(perm, shell.session),
     rowActions: [
       {
-        label: 'Review / details',
+        label: 'Review',
+        icon: 'eye',
         permission: 'withdrawals.view',
         onClick: (row) => openReviewDrawer(row.id)
       }

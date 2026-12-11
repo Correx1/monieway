@@ -1,7 +1,6 @@
 import { escapeHtml, formatBookletId, formatPhone, formatRelativeTime } from '../core/format.js';
 import { can, getVisibleAdminModules } from '../core/rbac.js';
 import { renderBrandMark } from '../core/branding.js';
-import { getTheme, onThemeChange, toggleTheme } from '../core/theme.js';
 import { authService } from '../services/auth.service.js';
 import { agentsService } from '../services/agents.service.js';
 import { bookletsService } from '../services/booklets.service.js';
@@ -13,16 +12,6 @@ import { renderIcon } from './icon.js';
 import { renderKvList } from './kv-list.js';
 import { openModal } from './modal.js';
 import { showToast } from './toast.js';
-
-function getInitials(name = '') {
-  const parts = String(name || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (parts.length === 0) return 'MW';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 function getNotificationVisual(category = '') {
   const key = String(category || '').toLowerCase();
@@ -42,9 +31,7 @@ function getNotificationVisual(category = '') {
  * Render the permanently dark Admin Portal sticky top bar:
  * - Mobile drawer trigger & mobile logo
  * - Compact search trigger + Cmd/Ctrl+K global command palette
- * - Light/Dark dashboard theme toggle
  * - Notification bell with white unread dot + floating dark notifications card
- * - Circular user avatar + dark account menu
  */
 export function renderTopbar({
   session = null,
@@ -54,11 +41,6 @@ export function renderTopbar({
   showNotifications = null,
   notificationsHref = '/admin/notifications.html',
   onOpenNotifications = null,
-  passwordLabel = 'Change password',
-  statusDot = null,
-  onOpenProfile = null,
-  onOpenChangePassword = null,
-  onLogout = null,
   extraRightNodes = [],
   onToggleMobileMenu
 } = {}) {
@@ -104,27 +86,7 @@ export function renderTopbar({
   searchKbdGroup.innerHTML = '<kbd class="mw-kbd">⌘</kbd><kbd class="mw-kbd">K</kbd>';
   searchBtn.appendChild(searchKbdGroup);
 
-  // 2. Dashboard Light / Dark theme toggle
-  const themeBtn = document.createElement('button');
-  themeBtn.type = 'button';
-  themeBtn.className = 'w-9 h-9 rounded-lg bg-white/[0.07] border border-white/15 hover:border-white/25 hover:bg-white/[0.12] inline-flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer';
-
-  const syncThemeButton = (theme = getTheme()) => {
-    const isDark = theme === 'dark';
-    const nextLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
-    themeBtn.setAttribute('aria-label', nextLabel);
-    themeBtn.title = nextLabel;
-    themeBtn.replaceChildren(renderIcon(isDark ? 'sun' : 'moon', { size: 16 }));
-  };
-
-  syncThemeButton(getTheme());
-  themeBtn.addEventListener('click', () => {
-    const next = toggleTheme();
-    syncThemeButton(next);
-  });
-  onThemeChange((nextTheme) => syncThemeButton(nextTheme));
-
-  // 3. Notifications bell + dark floating card
+  // 2. Notifications bell + dark floating card
   const notifWrap = document.createElement('div');
   notifWrap.className = 'relative';
 
@@ -140,7 +102,7 @@ export function renderTopbar({
   notifBtn.appendChild(notifDot);
 
   const notifPopover = document.createElement('div');
-  notifPopover.className = 'mw-dark-surface hidden absolute right-0 mt-2 w-[380px] sm:w-[400px] max-w-[calc(100vw-24px)] rounded-xl z-40 overflow-hidden';
+  notifPopover.className = 'mw-dark-surface hidden fixed inset-x-3 top-[82px] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[400px] sm:max-w-[calc(100vw-24px)] rounded-xl z-40 overflow-hidden';
 
   notifWrap.append(notifBtn, notifPopover);
 
@@ -149,53 +111,7 @@ export function renderTopbar({
     notifBtn.setAttribute('aria-expanded', 'false');
   };
 
-  // 4. Vertical divider
-  const divider = document.createElement('span');
-  divider.className = 'w-px h-5 bg-white/15 mx-0.5';
-  divider.setAttribute('aria-hidden', 'true');
-
-  // 5. User avatar button + dark dropdown menu
-  const userWrap = document.createElement('div');
-  userWrap.className = 'relative';
-
-  const avatarBtn = document.createElement('button');
-  avatarBtn.type = 'button';
-  avatarBtn.className = 'relative w-11 h-11 rounded-full bg-white/15 border border-white/25 hover:border-white/40 text-[14px] font-semibold text-white inline-flex items-center justify-center cursor-pointer transition-colors';
-  avatarBtn.setAttribute('aria-label', 'Account menu');
-  avatarBtn.setAttribute('aria-haspopup', 'menu');
-  avatarBtn.setAttribute('aria-expanded', 'false');
-  avatarBtn.title = session?.name || 'Account';
-
-  const avatarInitialsEl = document.createElement('span');
-  avatarInitialsEl.textContent = getInitials(session?.name);
-
-  const avatarStatusDot = document.createElement('span');
-  avatarStatusDot.className = 'hidden absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#000000]';
-  avatarStatusDot.setAttribute('aria-hidden', 'true');
-
-  function setStatusDot(nextStatus = null) {
-    if (nextStatus === 'online') {
-      avatarStatusDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#22C55E] ring-2 ring-[#000000]';
-    } else if (nextStatus === 'offline') {
-      avatarStatusDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#EF4444] ring-2 ring-[#000000]';
-    } else {
-      avatarStatusDot.className = 'hidden absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#000000]';
-    }
-  }
-
-  avatarBtn.append(avatarInitialsEl, avatarStatusDot);
-  setStatusDot(statusDot);
-
-  const userMenu = document.createElement('div');
-  userMenu.setAttribute('role', 'menu');
-  userMenu.className = 'mw-dark-surface hidden absolute right-0 mt-2 w-56 rounded-xl z-40 overflow-hidden';
-
-  const closeUserMenu = () => {
-    userMenu.classList.add('hidden');
-    avatarBtn.setAttribute('aria-expanded', 'false');
-  };
-
-  // Modals & session actions
+  // Modals & session actions (delegated from sidebar footer menu)
   function openProfileModal() {
     const content = renderKvList({
       items: [
@@ -257,78 +173,6 @@ export function renderTopbar({
     window.location.replace('/admin/login.html');
   }
 
-  function populateUserMenu() {
-    userMenu.innerHTML = '';
-
-    const head = document.createElement('div');
-    head.className = 'px-3.5 py-2.5 border-b border-[#26262A]';
-    const nameEl = document.createElement('div');
-    nameEl.className = 'text-[13px] font-medium text-white truncate';
-    nameEl.textContent = session?.name || 'Account';
-    const roleEl = document.createElement('div');
-    roleEl.className = 'text-[11px] text-[#71717A] truncate';
-    roleEl.textContent = session?.roleName || session?.surface || 'Staff';
-    head.append(nameEl, roleEl);
-    userMenu.appendChild(head);
-
-    const list = document.createElement('div');
-    list.className = 'p-1.5 space-y-0.5';
-
-    const items = [
-      { label: 'Profile', icon: 'user', onClick: typeof onOpenProfile === 'function' ? onOpenProfile : openProfileModal },
-      { label: passwordLabel, icon: 'lock', onClick: typeof onOpenChangePassword === 'function' ? onOpenChangePassword : openChangePasswordModal },
-      { label: 'Switch demo account', icon: 'refresh-cw', onClick: () => { window.location.href = '/?choose=1'; } },
-      { divider: true },
-      { label: 'Log out', icon: 'log-out', danger: true, onClick: typeof onLogout === 'function' ? onLogout : logout }
-    ];
-
-    for (const item of items) {
-      if (item.divider) {
-        const div = document.createElement('div');
-        div.className = 'my-1 border-t border-[#26262A]';
-        list.appendChild(div);
-        continue;
-      }
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.setAttribute('role', 'menuitem');
-      btn.className = `w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] transition-colors cursor-pointer ${
-        item.danger
-          ? 'text-[#F87171] hover:bg-[#1F1518]'
-          : 'text-[#D4D4D8] hover:text-white hover:bg-[#1B1B1F]'
-      }`;
-      btn.appendChild(renderIcon(item.icon, {
-        size: 15,
-        className: item.danger ? 'text-[#F87171]' : 'text-[#71717A]'
-      }));
-      const txt = document.createElement('span');
-      txt.textContent = item.label;
-      btn.appendChild(txt);
-      btn.addEventListener('click', () => {
-        closeUserMenu();
-        item.onClick?.();
-      });
-      list.appendChild(btn);
-    }
-
-    userMenu.appendChild(list);
-  }
-
-  populateUserMenu();
-  userWrap.append(avatarBtn, userMenu);
-
-  avatarBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeNotif();
-    const willOpen = userMenu.classList.contains('hidden');
-    if (willOpen) {
-      userMenu.classList.remove('hidden');
-      avatarBtn.setAttribute('aria-expanded', 'true');
-    } else {
-      closeUserMenu();
-    }
-  });
-
   // Notifications rendering
   async function refreshNotifications() {
     const canViewNotifications = showNotifications !== null
@@ -386,7 +230,7 @@ export function renderTopbar({
         notifPopover.appendChild(empty);
       } else {
         const list = document.createElement('div');
-        list.className = 'p-2.5 space-y-2 max-h-[400px] overflow-y-auto mw-sidebar-scroll';
+        list.className = 'p-2.5 space-y-2 max-h-[min(400px,calc(100dvh-210px))] overflow-y-auto mw-sidebar-scroll';
 
         for (const n of items) {
           const visual = getNotificationVisual(n.category);
@@ -464,7 +308,6 @@ export function renderTopbar({
 
   notifBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    closeUserMenu();
     const willOpen = notifPopover.classList.contains('hidden');
     if (willOpen) {
       notifPopover.classList.remove('hidden');
@@ -492,7 +335,6 @@ export function renderTopbar({
       return;
     }
     closeNotif();
-    closeUserMenu();
 
     const backdrop = document.createElement('div');
     backdrop.className = 'fixed inset-0 z-50 bg-black/70 flex items-start justify-center pt-[12vh] px-4';
@@ -696,16 +538,12 @@ export function renderTopbar({
   right.append(
     ...(Array.isArray(extraRightNodes) ? extraRightNodes : []),
     searchBtn,
-    themeBtn,
-    notifWrap,
-    divider,
-    userWrap
+    notifWrap
   );
   header.append(left, right);
 
   document.addEventListener('click', (e) => {
     if (!notifWrap.contains(e.target)) closeNotif();
-    if (!userWrap.contains(e.target)) closeUserMenu();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -717,7 +555,6 @@ export function renderTopbar({
     if (e.key === 'Escape') {
       if (searchModalEl) closeSearchModal();
       closeNotif();
-      closeUserMenu();
     }
   });
 
@@ -733,7 +570,7 @@ export function renderTopbar({
     setModules(nextModules) {
       customModules = Array.isArray(nextModules) ? nextModules : null;
     },
-    setStatusDot,
+    setStatusDot() {},
     updateBranding(nextBranding) {
       currentBranding = nextBranding;
       mobileBrandSlot.replaceChildren(renderBrandMark(currentBranding, { compact: true, onDark: true }));

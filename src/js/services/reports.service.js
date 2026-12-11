@@ -619,7 +619,7 @@ export const reportsService = {
         remainingPool: Math.max(0, poolAmount - disbursedAmount),
         applicationsCount: rows.length,
         approvedCount: rows.filter((r) => r.status === 'approved' || r.status === 'disbursed').length,
-        pendingCount: rows.filter((r) => r.status === 'pending').length,
+        pendingCount: rows.filter((r) => ['pending', 'screening', 'committee_review'].includes(r.status)).length,
         totalRequested: rows.reduce((s, r) => s + r.requestedAmount, 0),
         totalApproved: rows.reduce((s, r) => s + r.approvedAmount, 0)
       },

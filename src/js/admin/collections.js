@@ -34,6 +34,7 @@ async function initCollectionsPage() {
     label: 'Manual entry',
     variant: 'primary',
     size: 'sm',
+    icon: 'plus',
     attrs: { 'data-can': 'collections.create' }
   });
 
@@ -370,42 +371,105 @@ async function initCollectionsPage() {
     const wrap = document.createElement('div');
     wrap.className = 'space-y-4';
 
-    const rangeRow = document.createElement('div');
-    rangeRow.className = 'card flex flex-wrap items-end justify-between gap-4';
+    const kpiGrid = document.createElement('div');
+    kpiGrid.className = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4';
 
-    const dateInputsWrap = document.createElement('div');
-    dateInputsWrap.className = 'flex flex-wrap items-end gap-3';
+    const rangeRow = document.createElement('div');
+    rangeRow.className = 'card px-4 py-3 flex flex-wrap items-center justify-between gap-3';
+
+    let activePreset = 'all';
+    const segGroup = document.createElement('div');
+    segGroup.className = 'bg-surface-muted p-1 rounded-lg border border-border inline-flex flex-wrap items-center gap-1';
 
     const fromInput = renderDateInput({ value: '' });
     const toInput = renderDateInput({ value: '' });
-    fromInput.classList.add('w-auto');
-    toInput.classList.add('w-auto');
-
-    const clearDatesBtn = renderButton({
-      label: 'Clear dates',
-      variant: 'ghost',
-      size: 'sm',
-      onClick: () => {
-        fromInput.value = '';
-        toInput.value = '';
-        tableApi.reload();
-      }
-    });
-
-    dateInputsWrap.append(
-      renderFormField({ label: 'From date', control: fromInput }),
-      renderFormField({ label: 'To date', control: toInput }),
-      clearDatesBtn
-    );
-
-    const totalsBox = document.createElement('div');
-    totalsBox.className = 'flex flex-wrap items-center gap-6 text-[13px]';
-    rangeRow.append(dateInputsWrap, totalsBox);
+    fromInput.classList.add('w-[136px]');
+    toInput.classList.add('w-[136px]');
+    fromInput.setAttribute('aria-label', 'From date');
+    toInput.setAttribute('aria-label', 'To date');
 
     let tableApi = null;
 
-    fromInput.addEventListener('change', () => tableApi?.reload());
-    toInput.addEventListener('change', () => tableApi?.reload());
+    const presets = [
+      { id: 'all', label: 'All time', from: '', to: '' },
+      { id: 'today', label: 'Today', from: todayStr, to: todayStr },
+      { id: '7d', label: 'Last 7 days', from: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), to: todayStr },
+      { id: 'month', label: 'This month', from: dayjs().startOf('month').format('YYYY-MM-DD'), to: todayStr }
+    ];
+
+    const presetBtns = [];
+    const syncPresetStyles = () => {
+      for (const btn of presetBtns) {
+        const active = btn.dataset.preset === activePreset;
+        btn.className = [
+          'px-2.5 h-7 rounded-md text-[12.5px] transition-colors cursor-pointer',
+          active
+            ? 'bg-surface text-text font-medium border border-border'
+            : 'text-text-muted hover:text-text border border-transparent'
+        ].join(' ');
+      }
+    };
+
+    const dateRight = document.createElement('div');
+    dateRight.className = 'flex flex-wrap items-center gap-2';
+
+    const sep = document.createElement('span');
+    sep.className = 'text-[12px] text-text-muted';
+    sep.textContent = 'to';
+
+    const clearDatesBtn = renderButton({
+      label: 'Clear',
+      variant: 'ghost',
+      size: 'sm',
+      icon: 'x',
+      onClick: () => {
+        activePreset = 'all';
+        fromInput.value = '';
+        toInput.value = '';
+        syncPresetStyles();
+        syncClearBtn();
+        tableApi?.reload();
+      }
+    });
+
+    const syncClearBtn = () => {
+      clearDatesBtn.classList.toggle('hidden', !(fromInput.value || toInput.value));
+    };
+    syncClearBtn();
+
+    for (const p of presets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.preset = p.id;
+      btn.textContent = p.label;
+      btn.addEventListener('click', () => {
+        activePreset = p.id;
+        fromInput.value = p.from;
+        toInput.value = p.to;
+        syncPresetStyles();
+        syncClearBtn();
+        tableApi?.reload();
+      });
+      presetBtns.push(btn);
+      segGroup.appendChild(btn);
+    }
+    syncPresetStyles();
+
+    fromInput.addEventListener('change', () => {
+      activePreset = '';
+      syncPresetStyles();
+      syncClearBtn();
+      tableApi?.reload();
+    });
+    toInput.addEventListener('change', () => {
+      activePreset = '';
+      syncPresetStyles();
+      syncClearBtn();
+      tableApi?.reload();
+    });
+
+    dateRight.append(fromInput, sep, toInput, clearDatesBtn);
+    rangeRow.append(segGroup, dateRight);
 
     tableApi = createDataTable({
       pageSize: 15,
@@ -434,8 +498,23 @@ async function initCollectionsPage() {
       ],
       columns: [
         { key: 'timestamp', label: 'Time', sortable: true, render: (v) => formatDateTime(v) },
-        { key: 'bookletId', label: bookletLabel, sortable: true, render: (v) => formatBookletId(v) },
-        { key: 'customerName', label: 'Customer', sortable: true },
+        {
+          key: 'bookletId',
+          label: `${bookletLabel} & customer`,
+          sortable: true,
+          render: (v, row) => {
+            const box = document.createElement('div');
+            box.className = 'min-w-0';
+            const top = document.createElement('div');
+            top.className = 'font-medium text-text tabular-nums whitespace-nowrap';
+            top.textContent = formatBookletId(v);
+            const sub = document.createElement('div');
+            sub.className = 'text-[12px] text-text-muted truncate';
+            sub.textContent = row.customerName || '—';
+            box.append(top, sub);
+            return box;
+          }
+        },
         { key: 'agentName', label: agentLabel, sortable: true },
         { key: 'amount', label: 'Amount', type: 'money', sortable: true },
         { key: 'status', label: 'Status', sortable: true, render: (v) => STATUS_LABELS[v] || v },
@@ -445,11 +524,13 @@ async function initCollectionsPage() {
       rowActions: [
         {
           label: 'View entry detail',
+          icon: 'eye',
           permission: 'collections.view',
           onClick: (row) => openEntryDrawer(row.id)
         },
         {
           label: 'Request adjustment',
+          icon: 'sliders-horizontal',
           permission: 'collections.adjust.request',
           hidden: (row) => row.status !== 'posted',
           onClick: (row) => openRequestAdjustmentModal(row)
@@ -468,15 +549,45 @@ async function initCollectionsPage() {
           }
         });
 
-        totalsBox.innerHTML = `
-          <div><div class="text-[11px] text-text-muted">Entries</div><div class="font-semibold tabular-nums">${res.total}</div></div>
-          <div><div class="text-[11px] text-text-muted">Page total</div><div class="font-semibold tabular-nums">${escapeHtml(formatMoney(res.pageTotalAmount))}</div></div>
-          <div><div class="text-[11px] text-text-muted">Filtered total</div><div class="font-semibold text-accent tabular-nums">${escapeHtml(formatMoney(res.totalAmount))}</div></div>
-        `;
+        const windowLabel = fromInput.value && toInput.value
+          ? `${formatDate(fromInput.value)} – ${formatDate(toInput.value)}`
+          : fromInput.value
+            ? `From ${formatDate(fromInput.value)}`
+            : toInput.value
+              ? `Up to ${formatDate(toInput.value)}`
+              : 'All time';
+
+        kpiGrid.replaceChildren(
+          renderStatCard({
+            label: 'Matching entries',
+            value: Number(res.total || 0).toLocaleString(),
+            subtext: `${res.items?.length || 0} shown on page`,
+            icon: 'file-text'
+          }),
+          renderStatCard({
+            label: 'Filtered volume',
+            value: formatMoney(res.totalAmount || 0),
+            subtext: 'Cumulative filtered total',
+            icon: 'wallet'
+          }),
+          renderStatCard({
+            label: 'Current page total',
+            value: formatMoney(res.pageTotalAmount || 0),
+            subtext: 'Visible entries sum',
+            icon: 'bar-chart-2'
+          }),
+          renderStatCard({
+            label: 'Date window',
+            value: windowLabel,
+            subtext: activePreset === 'all' ? 'Unfiltered period' : 'Active range filter',
+            icon: 'calendar'
+          })
+        );
         return res;
       }
     });
 
+    wrap.prepend(kpiGrid);
     reloadLedger = () => tableApi.reload();
     wrap.append(rangeRow, tableApi.element);
     return wrap;

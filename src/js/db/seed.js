@@ -1050,48 +1050,244 @@ export function createSeedData(anchorDate = new Date()) {
     });
   });
 
-  // Grants cycle + 6 grant applications (eligible customers come from booklets 1..20)
+  // Grants cycle + 6 grant applications spanning all lifecycle stages
   const grants = [
     {
       id: 'grn-2026-q4',
       cycleLabel: '2026 Cycle 4',
       profitSharePercent: 5,
       poolAmount: 450000,
-      disbursedAmount: 100000,
+      disbursedAmount: 90000,
       status: 'active',
       createdAt: today.subtract(30, 'day').format('YYYY-MM-DD')
     }
   ];
 
-  const grantPurposes = [
-    'Expand market stall stock at Ogbeogonogo',
-    'Purchase industrial sewing machine',
-    'Upgrade cold-room freezer unit',
-    'Bulk purchase of foodstuff inventory',
-    'Pharmacy shelf restocking',
-    'Hair salon equipment upgrade'
+  const grantBlueprints = [
+    {
+      status: 'pending',
+      category: 'Inventory & working capital',
+      title: 'Expand dry-goods wholesale stall at Ogbeogonogo',
+      purpose: 'Increase bulk wholesale stock of rice, groundnut oil, and packaged staples at Ogbeogonogo Market Stall 42 to eliminate weekly stockouts.',
+      impactSummary: 'Projected +28% weekly turnover and consistent ₦4,000 daily savings deposit capacity.',
+      timelineDays: 30,
+      requestedAmount: 50000,
+      approvedAmount: 0,
+      budgetItems: [
+        { item: 'Bulk rice & cooking oil wholesale bales', amount: 34000 },
+        { item: 'Display shelving & weighing scale', amount: 11000 },
+        { item: 'Market haulage & storage sacks', amount: 5000 }
+      ]
+    },
+    {
+      status: 'screening',
+      category: 'Equipment & machinery',
+      title: 'Acquire industrial overlock sewing machine',
+      purpose: 'Replace manual treadle unit with a heavy-duty industrial overlock sewing machine at Okpanam Tailoring Workshop to fulfil school uniform contracts.',
+      impactSummary: 'Doubles daily garment finishing output from 6 to 14 pieces and adds 1 apprentice role.',
+      timelineDays: 45,
+      requestedAmount: 65000,
+      approvedAmount: 0,
+      budgetItems: [
+        { item: 'Industrial 4-thread overlock machine', amount: 52000 },
+        { item: 'Servo motor stabilizer & spares kit', amount: 9000 },
+        { item: 'Workshop installation & wiring', amount: 4000 }
+      ]
+    },
+    {
+      status: 'committee_review',
+      category: 'Agribusiness & cold-chain',
+      title: 'Upgrade dual-compartment cold-room freezer unit',
+      purpose: 'Add a high-efficiency solar-assisted deep freezer to preserve fresh frozen fish & poultry stock through grid outages at Summit Road depot.',
+      impactSummary: 'Cuts spoilage loss by 80% and increases chilled inventory holding capacity by 120 kg.',
+      timelineDays: 60,
+      requestedAmount: 85000,
+      approvedAmount: 0,
+      budgetItems: [
+        { item: '350L dual-compartment chest freezer', amount: 68000 },
+        { item: 'Voltage surge guard & heavy cable', amount: 10000 },
+        { item: 'Delivery & insulated crates', amount: 7000 }
+      ]
+    },
+    {
+      status: 'approved',
+      category: 'Inventory & working capital',
+      title: 'Wholesale foodstuff & palm oil buffer restock',
+      purpose: 'Procure seasonal dry foodstuff and sealed 25L palm oil kegs ahead of festive market demand for distribution to 18 neighbourhood retailers.',
+      impactSummary: 'Locks in 18% seasonal margin improvement and supports uninterrupted weekly supply.',
+      timelineDays: 45,
+      requestedAmount: 80000,
+      approvedAmount: 80000,
+      budgetItems: [
+        { item: 'Sealed 25L palm oil kegs (12 units)', amount: 54000 },
+        { item: 'Beans & garri bulk sacks', amount: 20000 },
+        { item: 'Transport & depot handling', amount: 6000 }
+      ]
+    },
+    {
+      status: 'disbursed',
+      category: 'Skills & certification',
+      title: 'Patent medicine store shelving & cold-box setup',
+      purpose: 'Install lockable glass dispensing cabinets and temperature-controlled cold-box storage at Nnebisi Road community chemist.',
+      impactSummary: 'Meets regulatory storage standards for essential paediatric syrups and raises daily footfall.',
+      timelineDays: 60,
+      requestedAmount: 90000,
+      approvedAmount: 90000,
+      budgetItems: [
+        { item: 'Aluminium-glass dispensing cabinets', amount: 58000 },
+        { item: 'Insulated vaccine/syrup cold-box', amount: 22000 },
+        { item: 'Digital thermo-hygrometer & fitting', amount: 10000 }
+      ]
+    },
+    {
+      status: 'declined',
+      category: 'Equipment & machinery',
+      title: 'Hair salon steamer & inverter backup upgrade',
+      purpose: 'Upgrade drying hoods and install a 1.5kVA inverter backup system for uninterrupted evening styling appointments.',
+      impactSummary: 'Extends productive salon operating hours into evening peak window.',
+      timelineDays: 60,
+      requestedAmount: 110000,
+      approvedAmount: 0,
+      budgetItems: [
+        { item: '1.5kVA inverter & battery pack', amount: 78000 },
+        { item: 'Standing hair steamers (2 units)', amount: 24000 },
+        { item: 'Electrical change-over installation', amount: 8000 }
+      ]
+    }
   ];
 
-  const grantApplications = [0, 1, 2, 3, 4, 5].map((idx) => {
+  const grantApplications = grantBlueprints.map((bp, idx) => {
     const cus = customers[idx];
     const b = booklets[idx];
-    const statuses = ['pending', 'pending', 'approved', 'disbursed', 'declined', 'approved'];
-    const status = statuses[idx];
+    const createdAt = today.subtract(12 - idx * 2, 'day').toISOString();
+    const verifiedAt = today.subtract(9 - idx, 'day').toISOString();
+    const decidedAt = today.subtract(5 - Math.min(4, idx), 'day').toISOString();
+    const disbursedAt = bp.status === 'disbursed' ? today.subtract(2, 'day').toISOString() : null;
+    const isVerified = ['committee_review', 'approved', 'disbursed'].includes(bp.status);
+    const isDecided = ['approved', 'disbursed', 'declined'].includes(bp.status);
+
+    const history = [
+      {
+        stage: 'pending',
+        label: 'Application submitted',
+        actor: cus.name,
+        note: bp.title,
+        at: createdAt
+      }
+    ];
+    if (['screening', 'committee_review', 'approved', 'disbursed', 'declined'].includes(bp.status)) {
+      history.push({
+        stage: 'screening',
+        label: 'Moved to verification',
+        actor: 'Operations Lead',
+        note: bp.status === 'screening' ? 'Queued for field premises & quote verification.' : 'Continuity ledger and active premises verified.',
+        at: verifiedAt
+      });
+    }
+    if (['committee_review', 'approved', 'disbursed', 'declined'].includes(bp.status)) {
+      history.push({
+        stage: 'committee_review',
+        label: 'Forwarded to committee review',
+        actor: 'Field Supervisor',
+        note: 'All 4 verification checks passed; submitted for scorecard appraisal.',
+        at: verifiedAt
+      });
+    }
+    if (bp.status === 'approved' || bp.status === 'disbursed') {
+      history.push({
+        stage: 'approved',
+        label: 'Award approved',
+        actor: 'Founder',
+        note: 'Strong savings continuity and itemised procurement plan approved.',
+        at: decidedAt
+      });
+    } else if (bp.status === 'declined') {
+      history.push({
+        stage: 'declined',
+        label: 'Application declined',
+        actor: 'Founder',
+        note: 'Requested equipment budget exceeds single-cycle cap; resubmit trimmed scope next cycle.',
+        at: decidedAt
+      });
+    }
+    if (bp.status === 'disbursed') {
+      history.push({
+        stage: 'disbursed',
+        label: 'Grant disbursed',
+        actor: 'Finance & Ops',
+        note: 'GRN-TRF-2026-004 — Settled via Moniepoint MFB',
+        at: disbursedAt
+      });
+    }
+
     return {
       id: `gap-${String(idx + 1).padStart(3, '0')}`,
       grantId: 'grn-2026-q4',
       customerId: cus.id,
       bookletId: b.id,
       continuousMonths: 7 + (idx % 2),
-      requestedAmount: 50000 + idx * 10000,
-      approvedAmount: status === 'approved' || status === 'disbursed' ? 50000 + idx * 10000 : 0,
-      purpose: grantPurposes[idx],
-      notes: 'Consistent daily savings over 6+ months.',
-      status,
-      decisionNote: status === 'pending' ? '' : status === 'declined' ? 'Deferred to next cycle budget' : 'Approved by Founder',
-      decidedBy: status === 'pending' ? null : 'usr-1',
-      createdAt: today.subtract(10 - idx, 'day').toISOString(),
-      disbursedAt: status === 'disbursed' ? today.subtract(3, 'day').toISOString() : null
+      title: bp.title,
+      category: bp.category,
+      requestedAmount: bp.requestedAmount,
+      approvedAmount: bp.approvedAmount,
+      purpose: bp.purpose,
+      impactSummary: bp.impactSummary,
+      timelineDays: bp.timelineDays,
+      budgetItems: bp.budgetItems,
+      payoutMethod: idx % 2 === 0 ? 'bank_transfer' : 'cash_pickup',
+      payoutDetails: {
+        bankName: 'Moniepoint MFB',
+        accountNumber: `80341920${10 + idx}`,
+        accountName: cus.name,
+        branch: 'Asaba Main Office'
+      },
+      notes: 'Consistent daily savings verified across cycle.',
+      status: bp.status,
+      verification: {
+        continuityVerified: isVerified || bp.status === 'declined',
+        businessVerified: isVerified || bp.status === 'declined',
+        identityVerified: isVerified || bp.status === 'declined',
+        budgetVerified: isVerified,
+        agentEndorsed: isVerified,
+        notes: isVerified ? 'Physical shop location and vendor quote sighted by field agent.' : '',
+        verifiedBy: isVerified ? 'Operations Lead' : '',
+        verifiedAt: isVerified ? verifiedAt : null
+      },
+      scorecard: isDecided
+        ? {
+            consistency: bp.status === 'declined' ? 24 : 32,
+            tenureVolume: bp.status === 'declined' ? 14 : 21,
+            viabilityImpact: bp.status === 'declined' ? 10 : 22,
+            endorsement: bp.status === 'declined' ? 8 : 13,
+            total: bp.status === 'declined' ? 56 : 88,
+            riskBand: bp.status === 'declined' ? 'Moderate' : 'Strong',
+            recommendedAmount: bp.approvedAmount,
+            notes: bp.status === 'declined' ? 'Cap exceeds current cycle tranche.' : 'High repayment/continuity discipline and clear ROI.',
+            scoredBy: 'Grant Committee',
+            scoredAt: decidedAt
+          }
+        : null,
+      disbursement: bp.status === 'disbursed'
+        ? {
+            channel: 'bank_transfer',
+            reference: 'GRN-TRF-2026-004',
+            date: String(disbursedAt).slice(0, 10),
+            trancheNote: 'Full single-tranche disbursement',
+            recordedBy: 'Finance & Ops'
+          }
+        : null,
+      disbursementReference: bp.status === 'disbursed' ? 'GRN-TRF-2026-004' : '',
+      impactCheckIn: null,
+      stageHistory: history,
+      decisionNote: !isDecided
+        ? ''
+        : bp.status === 'declined'
+          ? 'Requested equipment budget exceeds single-cycle cap; resubmit trimmed scope next cycle.'
+          : 'Approved by Founder against 2026 Cycle 4 pool',
+      decidedBy: isDecided ? 'usr-1' : null,
+      decidedAt: isDecided ? decidedAt : null,
+      createdAt,
+      disbursedAt
     };
   });
 

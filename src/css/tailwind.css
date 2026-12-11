@@ -105,6 +105,53 @@
   }
 }
 
+/* Global ultra-thin, near-invisible scrollbars */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.08);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.22);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.1) transparent;
+  }
+  html[data-theme="dark"] * {
+    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+  }
+}
+
 html[data-theme="dark"] {
   --bg: #0D0D0F;
   --surface: #141417;
@@ -672,25 +719,25 @@ html[data-theme="dark"] .textarea:focus {
 
 /* Permanently dark Admin Portal shell chrome */
 .mw-dark-sidebar {
-  background-color: #000000;
-  background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.02) 32%, rgba(0, 0, 0, 0) 68%);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04), 4px 0 24px rgba(0, 0, 0, 0.35);
+  background-color: #09090B;
+  background-image: linear-gradient(180deg, #0D0D10 0%, #09090B 45%, #060608 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04), 4px 0 24px rgba(0, 0, 0, 0.45);
   color: #FFFFFF;
 }
 
 .mw-dark-topbar {
-  background-color: #000000;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.065) 0%, rgba(0, 0, 0, 0) 100%);
-  border-color: rgba(255, 255, 255, 0.12);
+  background-color: #09090B;
+  background-image: linear-gradient(180deg, #0D0D10 0%, #09090B 100%);
+  border-color: rgba(255, 255, 255, 0.08);
   color: #FFFFFF;
 }
 
 .mw-dark-surface {
-  background-color: #111113;
-  border: 1px solid #26262A;
+  background-color: #0C0C0F;
+  border: 1px solid #1F1F24;
   color: #F4F4F5;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
 }
 
 .mw-kbd {
@@ -709,13 +756,16 @@ html[data-theme="dark"] .textarea:focus {
   line-height: 1;
 }
 
-.mw-sidebar-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: #27272A transparent;
+@supports not selector(::-webkit-scrollbar) {
+  .mw-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+  }
 }
 
 .mw-sidebar-scroll::-webkit-scrollbar {
-  width: 6px;
+  width: 4px;
+  height: 4px;
 }
 
 .mw-sidebar-scroll::-webkit-scrollbar-track {
@@ -723,12 +773,12 @@ html[data-theme="dark"] .textarea:focus {
 }
 
 .mw-sidebar-scroll::-webkit-scrollbar-thumb {
-  background-color: #27272A;
+  background-color: rgba(255, 255, 255, 0.08);
   border-radius: 9999px;
 }
 
 .mw-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #3F3F46;
+  background-color: rgba(255, 255, 255, 0.22);
 }
 
 /* Dashboard overview table & semantic color polish */
@@ -803,8 +853,8 @@ html[data-theme="dark"] .table-dashboard thead th {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
-  border-radius: 9999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
@@ -813,11 +863,7 @@ html[data-theme="dark"] .table-dashboard thead th {
 }
 
 .mw-badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background-color: currentColor;
-  flex-shrink: 0;
+  display: none;
 }
 
 .mw-badge-success {

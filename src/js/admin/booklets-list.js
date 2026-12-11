@@ -1,6 +1,6 @@
 import { initAdminShell } from './shell.js';
-import { confirmDialog, createDataTable, renderButton } from '../components/index.js';
-import { formatBookletId } from '../core/format.js';
+import { confirmDialog, createDataTable, renderButton, renderStatCard } from '../components/index.js';
+import { formatBookletId, formatMoney } from '../core/format.js';
 import { can } from '../core/rbac.js';
 import { toast } from '../core/ui.js';
 import { agentsService, bookletsService, settingsService } from '../services/index.js';
@@ -14,6 +14,14 @@ const STATUS_LABELS = {
   closed: 'Closed'
 };
 
+function navigateTo(url) {
+  if (typeof window.__MW_NAVIGATE__ === 'function') {
+    window.__MW_NAVIGATE__(url);
+  } else {
+    window.location.href = url;
+  }
+}
+
 async function initBookletsList() {
   const actionsWrap = document.createElement('div');
   actionsWrap.className = 'flex items-center gap-2';
@@ -22,13 +30,15 @@ async function initBookletsList() {
     label: 'Batches & stock',
     variant: 'secondary',
     size: 'sm',
-    onClick: () => { window.location.href = '/admin/booklets/batches.html'; }
+    icon: 'book-open',
+    onClick: () => navigateTo('/admin/booklets/batches.html')
   });
 
   const generateBtn = renderButton({
     label: 'Generate batch',
     variant: 'primary',
     size: 'sm',
+    icon: 'plus',
     attrs: { 'data-can': 'booklets.batch.create' }
   });
 
@@ -56,12 +66,62 @@ async function initBookletsList() {
   const bookletLabel = labels.booklet || 'Booklet';
   const agentLabel = labels.agent || 'Agent';
 
+  const statsGrid = document.createElement('div');
+  statsGrid.className = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4';
+  shell.contentEl.appendChild(statsGrid);
+
   let tableApi = null;
+
+  async function refreshStats() {
+    try {
+      const res = await bookletsService.list({ page: 1, pageSize: 2000 });
+      const items = res?.items || [];
+      const total = items.length;
+      const activeCount = items.filter((b) => b.status === 'active').length;
+      const maturedCount = items.filter((b) => b.status === 'matured').length;
+      const unusedCount = items.filter((b) => b.status === 'unused').length;
+      const totalBalances = items.reduce((s, b) => s + Number(b.balance || 0), 0);
+
+      statsGrid.replaceChildren(
+        renderStatCard({
+          label: `Total ${bookletLabel.toLowerCase()}s`,
+          value: total,
+          subtext: `${activeCount} active · ${unusedCount} unused`,
+          icon: 'book-open'
+        }),
+        renderStatCard({
+          label: 'Active & matured',
+          value: activeCount + maturedCount,
+          subtext: `${maturedCount} ready for payout`,
+          icon: 'check-circle-2'
+        }),
+        renderStatCard({
+          label: 'Unused stock',
+          value: unusedCount,
+          subtext: 'Available for onboarding',
+          icon: 'layout-grid'
+        }),
+        renderStatCard({
+          label: 'Total balances',
+          value: formatMoney(totalBalances),
+          subtext: 'Running savings balance',
+          icon: 'wallet'
+        })
+      );
+    } catch {
+      // Keep previous stats on refresh error
+    }
+  }
+
+  function reloadAll() {
+    refreshStats();
+    tableApi?.reload();
+  }
 
   generateBtn.addEventListener('click', () => {
     openGenerateBatchModal({
       agents,
-      onCreated: () => tableApi?.reload()
+      onCreated: reloadAll
     });
   });
 
@@ -98,39 +158,94 @@ async function initBookletsList() {
       }
     ],
     columns: [
-      { key: 'id', label: `${bookletLabel} ID`, sortable: true, render: (v) => formatBookletId(v) },
-      { key: 'status', label: 'Status', sortable: true, render: (v) => STATUS_LABELS[v] || v },
-      { key: 'packageName', label: 'Package', sortable: true },
-      { key: 'termMonths', label: 'Term', render: (v) => (v ? `${v} months` : '—') },
+      {
+        key: 'id',
+        label: bookletLabel,
+        sortable: true,
+        render: (v, row) => {
+          const box = document.createElement('div');
+          box.className = 'min-w-0';
+
+          const idEl = document.createElement('div');
+          idEl.className = 'font-medium text-text tabular-nums whitespace-nowrap';
+          idEl.textContent = formatBookletId(v);
+
+          const meta = row.status === 'unused'
+            ? 'Pre-printed inventory'
+            : [row.packageName || 'Unassigned', row.termMonths ? `${row.termMonths}m` : ''].filter(Boolean).join(' · ');
+
+          const subEl = document.createElement('div');
+          subEl.className = 'text-[12px] text-text-muted truncate';
+          subEl.textContent = meta || '—';
+
+          box.append(idEl, subEl);
+          return box;
+        }
+      },
+      {
+        key: 'customerName',
+        label: 'Customer',
+        sortable: true,
+        render: (v) => {
+          const s = document.createElement('span');
+          if (!v || v === '—') {
+            s.className = 'text-text-muted text-[12.5px]';
+            s.textContent = 'Unassigned';
+          } else {
+            s.className = 'font-medium text-text';
+            s.textContent = v;
+          }
+          return s;
+        }
+      },
+      {
+        key: 'agentName',
+        label: agentLabel,
+        sortable: true,
+        render: (v) => {
+          const s = document.createElement('span');
+          if (!v || v === '—') {
+            s.className = 'text-text-muted text-[12.5px]';
+            s.textContent = 'Head office';
+          } else {
+            s.className = 'text-text';
+            s.textContent = v;
+          }
+          return s;
+        }
+      },
       { key: 'balance', label: 'Balance', type: 'money', sortable: true },
       { key: 'maturityDate', label: 'Maturity', type: 'date', sortable: true },
-      { key: 'agentName', label: agentLabel, sortable: true },
-      { key: 'customerName', label: 'Customer', sortable: true }
+      { key: 'status', label: 'Status', sortable: true, render: (v) => STATUS_LABELS[v] || v }
     ],
     can: (perm) => can(perm, shell.session),
     rowActions: [
       {
         label: 'View detail',
+        icon: 'eye',
         permission: 'booklets.view',
-        onClick: (row) => { window.location.href = `/admin/booklets/detail.html?id=${encodeURIComponent(row.id)}`; }
+        onClick: (row) => navigateTo(`/admin/booklets/detail.html?id=${encodeURIComponent(row.id)}`)
       },
       {
         label: 'Print QR',
+        icon: 'printer',
         permission: 'booklets.qr.print',
         onClick: (row) => { window.location.href = `/admin/booklets/print.html?bookletId=${encodeURIComponent(row.id)}`; }
       },
       {
         label: 'Mark matured',
+        icon: 'check-circle-2',
         permission: 'booklets.assign',
         hidden: (row) => row.status !== 'active',
         onClick: async (row) => {
           await bookletsService.setStatus(row.id, 'matured');
-          toast(`${formatBookletId(row.id)} marked matured`);
-          tableApi.reload();
+          toast.success(`${formatBookletId(row.id)} marked matured`);
+          reloadAll();
         }
       },
       {
         label: 'Close booklet',
+        icon: 'x-circle',
         danger: true,
         permission: 'booklets.assign',
         hidden: (row) => row.status === 'closed' || row.status === 'unused',
@@ -143,20 +258,19 @@ async function initBookletsList() {
           });
           if (!ok) return;
           await bookletsService.setStatus(row.id, 'closed');
-          toast(`${formatBookletId(row.id)} closed`);
-          tableApi.reload();
+          toast.info(`${formatBookletId(row.id)} closed`);
+          reloadAll();
         }
       }
     ],
-    onRowClick: (row) => {
-      window.location.href = `/admin/booklets/detail.html?id=${encodeURIComponent(row.id)}`;
-    },
+    onRowClick: (row) => navigateTo(`/admin/booklets/detail.html?id=${encodeURIComponent(row.id)}`),
     exportFilename: 'monieway-booklets.csv',
     emptyTitle: `No ${bookletLabel.toLowerCase()}s found`,
     emptyMessage: 'Try adjusting your search or generate a new batch.',
     fetchData: (params) => bookletsService.list(params)
   });
 
+  await refreshStats();
   shell.contentEl.appendChild(tableApi.element);
   shell.refreshPermissions();
 }

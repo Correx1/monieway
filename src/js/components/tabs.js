@@ -30,7 +30,7 @@ export function renderTabs({
     : visibleItems[0].id;
 
   const tablist = document.createElement('div');
-  tablist.className = 'flex items-center gap-1 border-b border-border overflow-x-auto';
+  tablist.className = 'flex items-center gap-1 border-b border-border overflow-x-auto overflow-y-hidden';
   tablist.setAttribute('role', 'tablist');
 
   const panel = document.createElement('div');
@@ -58,7 +58,7 @@ export function renderTabs({
       btn.setAttribute('aria-selected', String(selected));
       btn.tabIndex = selected ? 0 : -1;
       btn.className = [
-        'px-3 py-2.5 text-[14px] font-medium whitespace-nowrap border-b-2 -mb-px cursor-pointer transition-colors',
+        'px-3 py-2.5 text-[14px] font-medium whitespace-nowrap border-b-2 cursor-pointer transition-colors',
         selected
           ? 'border-accent text-accent'
           : 'border-transparent text-text-muted hover:text-text'

@@ -1,5 +1,6 @@
 import { renderBrandMark } from '../core/branding.js';
 import { getVisibleAdminModules } from '../core/rbac.js';
+import { getTheme, onThemeChange, toggleTheme } from '../core/theme.js';
 import { renderIcon } from './icon.js';
 
 const GROUP_ORDER = ['Platform', 'Operations', 'System'];
@@ -80,41 +81,54 @@ export function renderSidebar({
   headerActions.append(collapseBtn, mobileCloseBtn);
   brandHeader.append(brandSlot, headerActions);
 
-  // Command search trigger row
-  const searchBarWrap = document.createElement('div');
-  searchBarWrap.className = showSearch ? 'px-3 pt-3 pb-1 shrink-0' : 'hidden';
-
-  const searchTrigger = document.createElement('button');
-  searchTrigger.type = 'button';
-  searchTrigger.setAttribute('aria-label', 'Search workspace (Cmd+K)');
-  searchTrigger.addEventListener('click', () => {
-    setMobileOpen(false);
-    onOpenSearch?.();
-  });
-
-  const searchLeft = document.createElement('span');
-  searchLeft.className = 'flex items-center gap-2.5 min-w-0';
-  searchLeft.appendChild(renderIcon('search', { size: 15, className: 'text-white/80' }));
-
-  const searchLabel = document.createElement('span');
-  searchLabel.className = 'text-[13px] text-white/90 truncate';
-  searchLabel.textContent = 'Search...';
-  searchLeft.appendChild(searchLabel);
-
-  const searchShortcut = document.createElement('span');
-  searchShortcut.className = 'flex items-center gap-1 shrink-0';
-  searchShortcut.innerHTML = '<kbd class="mw-kbd">⌘</kbd><kbd class="mw-kbd">K</kbd>';
-
-  searchTrigger.append(searchLeft, searchShortcut);
-  searchBarWrap.appendChild(searchTrigger);
-
   // Scrollable grouped nav
   const nav = document.createElement('nav');
   nav.className = 'flex-1 overflow-y-auto mw-sidebar-scroll px-3 py-3 space-y-5';
 
-  // Pinned user footer
+  // Pinned theme toggle + user footer
   const footer = document.createElement('div');
-  footer.className = 'p-3 border-t border-white/10 relative shrink-0';
+  footer.className = 'p-3 border-t border-white/10 relative shrink-0 space-y-1.5';
+
+  const themeBtn = document.createElement('button');
+  themeBtn.type = 'button';
+  themeBtn.setAttribute('aria-label', 'Toggle color theme');
+
+  const themeLeft = document.createElement('span');
+  themeLeft.className = 'flex items-center gap-2.5 min-w-0';
+  const themeIconSlot = document.createElement('span');
+  themeIconSlot.className = 'inline-flex items-center justify-center shrink-0';
+  const themeLabel = document.createElement('span');
+  themeLabel.textContent = 'Dark mode';
+  themeLeft.append(themeIconSlot, themeLabel);
+
+  const themePill = document.createElement('span');
+  const themeKnob = document.createElement('span');
+  themePill.appendChild(themeKnob);
+  themeBtn.append(themeLeft, themePill);
+
+  const syncThemeToggle = (theme = getTheme()) => {
+    const isDark = theme === 'dark';
+    const nextLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+    themeBtn.title = nextLabel;
+    themeBtn.setAttribute('aria-label', nextLabel);
+    themeBtn.setAttribute('aria-pressed', String(isDark));
+    themeIconSlot.replaceChildren(renderIcon(isDark ? 'sun' : 'moon', {
+      size: 16,
+      className: isDark ? 'text-amber-300' : 'text-white/80'
+    }));
+    themeLabel.textContent = isDark ? 'Dark mode' : 'Dark mode';
+    themePill.className = `w-8 h-[18px] rounded-full p-0.5 transition-colors inline-flex items-center shrink-0 ${
+      isDark ? 'bg-accent justify-end' : 'bg-white/20 justify-start'
+    } ${isCollapsed ? 'md:hidden' : ''}`.trim();
+    themeKnob.className = 'w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform';
+  };
+
+  syncThemeToggle(getTheme());
+  themeBtn.addEventListener('click', () => {
+    const next = toggleTheme();
+    syncThemeToggle(next);
+  });
+  onThemeChange((nextTheme) => syncThemeToggle(nextTheme));
 
   const userTrigger = document.createElement('button');
   userTrigger.type = 'button';
@@ -126,17 +140,17 @@ export function renderSidebar({
 
   const userAvatarText = document.createElement('span');
   const userAvatarDot = document.createElement('span');
-  userAvatarDot.className = 'hidden absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#000000]';
+  userAvatarDot.className = 'hidden absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#09090B]';
   userAvatarDot.setAttribute('aria-hidden', 'true');
   userAvatar.append(userAvatarText, userAvatarDot);
 
   function setStatusDot(nextStatus = null) {
     if (nextStatus === 'online') {
-      userAvatarDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#22C55E] ring-2 ring-[#000000]';
+      userAvatarDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#22C55E] ring-2 ring-[#09090B]';
     } else if (nextStatus === 'offline') {
-      userAvatarDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#EF4444] ring-2 ring-[#000000]';
+      userAvatarDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#EF4444] ring-2 ring-[#09090B]';
     } else {
-      userAvatarDot.className = 'hidden absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#000000]';
+      userAvatarDot.className = 'hidden absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#09090B]';
     }
   }
   setStatusDot(statusDot);
@@ -240,8 +254,8 @@ export function renderSidebar({
     userMenu.appendChild(list);
   };
 
-  footer.append(userTrigger, userMenu);
-  aside.append(brandHeader, searchBarWrap, nav, footer);
+  footer.append(themeBtn, userTrigger, userMenu);
+  aside.append(brandHeader, nav, footer);
   root.append(backdrop, aside);
 
   document.addEventListener('click', (e) => {
@@ -345,12 +359,12 @@ export function renderSidebar({
     brandSlot.className = `min-w-0 flex items-center ${isCollapsed ? 'md:hidden' : ''}`.trim();
     headerActions.className = `flex items-center gap-1 shrink-0 ${isCollapsed ? 'md:mx-auto' : ''}`.trim();
 
-    searchTrigger.className = [
-      'w-full h-10 rounded-lg bg-white/[0.07] border border-white/15 hover:border-white/25 hover:bg-white/[0.11] flex items-center transition-colors cursor-pointer',
-      isCollapsed ? 'px-3 justify-between md:justify-center md:px-0' : 'px-3 justify-between gap-2'
+    themeBtn.className = [
+      'w-full h-9 rounded-lg text-[13px] font-medium text-white/85 hover:text-white hover:bg-white/[0.08] flex items-center transition-colors cursor-pointer',
+      isCollapsed ? 'px-2.5 justify-between md:justify-center md:px-0' : 'px-2.5 justify-between'
     ].join(' ');
-    searchLabel.className = `text-[13px] text-white/90 truncate ${isCollapsed ? 'md:hidden' : ''}`.trim();
-    searchShortcut.className = `flex items-center gap-1 shrink-0 ${isCollapsed ? 'md:hidden' : ''}`.trim();
+    themeLabel.className = `truncate ${isCollapsed ? 'md:hidden' : ''}`.trim();
+    syncThemeToggle(getTheme());
 
     userTrigger.className = [
       'w-full flex items-center gap-2.5 h-14 rounded-lg hover:bg-white/[0.08] transition-colors cursor-pointer',

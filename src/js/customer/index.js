@@ -21,7 +21,7 @@ import {
   renderTextarea
 } from '../components/index.js';
 import { t } from '../core/config.js';
-import { escapeHtml, formatBookletId, formatDate, formatMoney, formatPhone, formatRelativeTime } from '../core/format.js';
+import { escapeHtml, formatBookletId, formatDate, formatDateTime, formatMoney, formatPhone, formatRelativeTime } from '../core/format.js';
 import { can } from '../core/rbac.js';
 import { toast } from '../core/ui.js';
 import {
@@ -29,6 +29,10 @@ import {
   authService,
   bookletsService,
   customersService,
+  GRANT_CATEGORIES,
+  GRANT_PAYOUT_CHANNELS,
+  GRANT_STAGE_META,
+  GRANT_STAGE_ORDER,
   grantsService,
   notificationsService,
   settingsService,
@@ -40,7 +44,9 @@ const STATUS_LABELS = {
   matured: 'Matured',
   withdrawn: 'Withdrawn',
   closed: 'Closed',
-  pending: 'Pending',
+  pending: 'Submitted',
+  screening: 'Verification',
+  committee_review: 'Committee review',
   approved: 'Approved',
   declined: 'Declined',
   paid: 'Paid',
@@ -516,7 +522,7 @@ async function initCustomerPortal() {
     const minReq = Number(policy.minContinuousMonths || 6);
     const savedMonths = Number(elig.continuousMonths || 0);
     const streakPct = Math.min(100, Math.round((savedMonths / Math.max(1, minReq)) * 100));
-    const pendingApps = state.grantApps.filter((a) => a.status === 'pending').length;
+    const pendingApps = state.grantApps.filter((a) => ['pending', 'screening', 'committee_review'].includes(a.status)).length;
     const totalAwarded = state.grantApps
       .filter((a) => a.status === 'approved' || a.status === 'disbursed')
       .reduce((s, a) => s + Number(a.approvedAmount || a.requestedAmount || 0), 0);
@@ -541,7 +547,7 @@ async function initCustomerPortal() {
       renderStatCard({
         label: 'Applications',
         value: state.grantApps.length,
-        subtext: `${pendingApps} pending review`,
+        subtext: `${pendingApps} in review pipeline`,
         icon: 'file-text'
       }),
       renderStatCard({
@@ -553,9 +559,9 @@ async function initCustomerPortal() {
     );
     wrap.appendChild(kpiGrid);
 
-    // 2. Two-column workspace (left: guided application / progress; right: policy & history)
+    // 2. Two-column workspace (left: 4-step technical proposal wizard; right: policy & history)
     const layout = document.createElement('div');
-    layout.className = 'grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-6 items-start';
+    layout.className = 'grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-6 items-start';
 
     const leftCol = document.createElement('div');
     leftCol.className = 'space-y-5';
@@ -563,18 +569,12 @@ async function initCustomerPortal() {
     const rightCol = document.createElement('div');
     rightCol.className = 'space-y-5';
 
-    const GRANT_CATEGORY_OPTIONS = [
-      { value: 'Business expansion', label: 'Business expansion' },
-      { value: 'Inventory / restocking', label: 'Inventory / restocking' },
-      { value: 'Equipment / tools', label: 'Equipment / tools' },
-      { value: 'Education / training', label: 'Education / training' },
-      { value: 'Personal / household support', label: 'Personal / household support' },
-      { value: 'Other', label: 'Other' }
-    ];
+    const GRANT_CATEGORY_OPTIONS = GRANT_CATEGORIES.map((c) => ({ value: c, label: c }));
 
-    const PAYOUT_OPTIONS = [
-      { value: 'bank_transfer', label: 'Bank transfer' },
-      { value: 'cash_pickup', label: 'Cash pickup at branch' }
+    const TIMELINE_OPTIONS = [
+      { value: '30', label: '30 days (immediate deployment)' },
+      { value: '60', label: '60 days (staged procurement)' },
+      { value: '90', label: '90 days (equipment & setup)' }
     ];
 
     const grantStatusBadge = (status) => {
@@ -583,25 +583,30 @@ async function initCustomerPortal() {
         ? 'mw-badge-success'
         : status === 'declined'
           ? 'mw-badge-danger'
-          : 'mw-badge-warning';
+          : status === 'screening' || status === 'committee_review'
+            ? 'mw-badge-info'
+            : 'mw-badge-warning';
       span.className = `mw-badge ${tone}`;
-      span.innerHTML = `<span class="mw-badge-dot"></span>${escapeHtml(STATUS_LABELS[status] || status)}`;
+      span.textContent = STATUS_LABELS[status] || GRANT_STAGE_META[status]?.label || status;
       return span;
     };
 
-    const fields = Array.isArray(policy.applicationFields) && policy.applicationFields.length > 0
-      ? policy.applicationFields
-      : [
-          { key: 'purpose', label: 'Purpose of grant', type: 'textarea', required: true },
-          { key: 'requestedAmount', label: 'Requested amount (NGN)', type: 'money', required: true },
-          { key: 'notes', label: 'Additional details', type: 'textarea', required: false }
-        ];
-
     const grantDraft = {
       step: 0,
-      category: 'Business expansion',
+      category: GRANT_CATEGORY_OPTIONS[0].value,
+      title: '',
+      purpose: '',
+      impactSummary: '',
+      timelineDays: '60',
+      budgetItems: [
+        { item: '', amount: null },
+        { item: '', amount: null }
+      ],
       payoutMethod: 'bank_transfer',
-      fields: {},
+      bankName: '',
+      accountNumber: '',
+      accountName: cus.name || '',
+      notes: '',
       docFileName: '',
       docDataUrl: '',
       declared: false
@@ -618,7 +623,7 @@ async function initCustomerPortal() {
               <h2 class="section-title">Apply for ${escapeHtml(grantLabel)}</h2>
               <p class="text-[12px] text-text-muted mt-0.5">Complete your continuous saving milestone to unlock applications</p>
             </div>
-            <span class="mw-badge mw-badge-warning"><span class="mw-badge-dot"></span>In progress</span>
+            <span class="mw-badge mw-badge-warning">In progress</span>
           </div>
           <div class="space-y-2">
             <div class="flex justify-between text-[13px] font-medium text-text tabular-nums">
@@ -647,17 +652,19 @@ async function initCustomerPortal() {
       head.className = 'flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-border';
       head.innerHTML = `
         <div>
-          <h2 class="section-title">${escapeHtml(grantLabel)} application</h2>
-          <p class="text-[12px] text-text-muted mt-0.5">Complete the steps below — your continuous saving history is verified automatically</p>
+          <h2 class="section-title">${escapeHtml(grantLabel)} proposal application</h2>
+          <p class="text-[12px] text-text-muted mt-0.5">Structured proposal, itemised fund allocation & payout setup</p>
         </div>
-        <span class="mw-badge mw-badge-success"><span class="mw-badge-dot"></span>Eligible</span>
+        <span class="mw-badge mw-badge-success">Eligible (${savedMonths} mo)</span>
       `;
 
       const stepperHost = document.createElement('div');
       stepperHost.appendChild(renderStepper({
         currentIndex: grantDraft.step,
         steps: [
-          { label: 'Application details' },
+          { label: 'Proposal' },
+          { label: 'Budget' },
+          { label: 'Payout & docs' },
           { label: 'Review & submit' }
         ],
         onStepClick: (idx) => {
@@ -674,56 +681,267 @@ async function initCustomerPortal() {
         const form = document.createElement('form');
         form.className = 'space-y-4';
 
-        const metaGrid = document.createElement('div');
-        metaGrid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4';
+        const topGrid = document.createElement('div');
+        topGrid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4';
 
         const catSel = renderSelect({
           value: grantDraft.category,
           options: GRANT_CATEGORY_OPTIONS,
           onChange: (val) => { grantDraft.category = val; }
         });
+        const timelineSel = renderSelect({
+          value: grantDraft.timelineDays,
+          options: TIMELINE_OPTIONS,
+          onChange: (val) => { grantDraft.timelineDays = val; }
+        });
+
+        topGrid.append(
+          renderFormField({ label: 'Funding category', required: true, control: catSel }),
+          renderFormField({ label: 'Deployment timeline', required: true, control: timelineSel })
+        );
+
+        const titleIn = renderInput({
+          value: grantDraft.title,
+          placeholder: 'e.g. Expand wholesale grain stock at Ogbeogonogo stall',
+          onInput: (val) => { grantDraft.title = val; }
+        });
+
+        const purposeIn = renderTextarea({
+          rows: 3,
+          value: grantDraft.purpose,
+          placeholder: 'Describe the exact equipment, inventory, or activity you will fund and how it supports your trade...',
+          onInput: (val) => { grantDraft.purpose = val; }
+        });
+
+        const impactIn = renderTextarea({
+          rows: 2,
+          value: grantDraft.impactSummary,
+          placeholder: 'Expected revenue lift, cost reduction, or daily saving capacity after deployment...',
+          onInput: (val) => { grantDraft.impactSummary = val; }
+        });
+
+        const errEl = document.createElement('p');
+        errEl.className = 'field-error hidden';
+
+        const footer = document.createElement('div');
+        footer.className = 'pt-4 border-t border-border flex justify-end';
+        footer.appendChild(renderButton({
+          label: 'Continue to budget',
+          variant: 'primary',
+          size: 'sm',
+          icon: 'arrow-right',
+          type: 'submit'
+        }));
+
+        form.append(
+          topGrid,
+          renderFormField({ label: 'Proposal headline', required: true, control: titleIn }),
+          renderFormField({ label: 'Detailed business case & deployment plan', required: true, control: purposeIn }),
+          renderFormField({ label: 'Expected business outcome / impact', required: true, control: impactIn }),
+          errEl,
+          footer
+        );
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          errEl.classList.add('hidden');
+          grantDraft.title = titleIn.value.trim();
+          grantDraft.purpose = purposeIn.value.trim();
+          grantDraft.impactSummary = impactIn.value.trim();
+          if (!grantDraft.title) {
+            errEl.textContent = 'Enter a short proposal headline.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          if (grantDraft.purpose.length < 20) {
+            errEl.textContent = 'Please provide at least 20 characters describing how funds will be deployed.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          if (!grantDraft.impactSummary) {
+            errEl.textContent = 'Describe the expected business outcome.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          grantDraft.step = 1;
+          renderGrantWorkspaceCard();
+        });
+
+        appCard.appendChild(form);
+      } else if (grantDraft.step === 1) {
+        const form = document.createElement('form');
+        form.className = 'space-y-4';
+
+        const intro = document.createElement('div');
+        intro.className = 'flex flex-wrap items-center justify-between gap-2';
+        intro.innerHTML = `
+          <div>
+            <div class="text-[13.5px] font-medium text-text">Itemised fund breakdown</div>
+            <p class="text-[12px] text-text-muted">Break down how the requested grant will be spent line by line.</p>
+          </div>
+        `;
+        const totalBadge = document.createElement('div');
+        totalBadge.className = 'px-3 py-1.5 rounded-[var(--radius)] bg-surface-muted border border-border text-[13px] font-semibold tabular-nums text-text';
+        intro.appendChild(totalBadge);
+
+        const rowsHost = document.createElement('div');
+        rowsHost.className = 'space-y-2.5';
+
+        const updateTotal = () => {
+          const sum = grantDraft.budgetItems.reduce((s, r) => s + Math.max(0, Number(r.amount || 0)), 0);
+          totalBadge.textContent = `Total: ${formatMoney(sum)}`;
+        };
+
+        const renderBudgetRows = () => {
+          rowsHost.innerHTML = '';
+          grantDraft.budgetItems.forEach((row, idx) => {
+            const line = document.createElement('div');
+            line.className = 'grid grid-cols-1 sm:grid-cols-[1fr_160px_auto] gap-2 items-center';
+
+            const descIn = renderInput({
+              value: row.item || '',
+              placeholder: `Line item ${idx + 1} (e.g. Equipment, Wholesale stock)`,
+              onInput: (val) => { row.item = val; }
+            });
+            const amtCtrl = renderMoneyInput({
+              value: row.amount ?? '',
+              onChange: (val) => {
+                row.amount = val;
+                updateTotal();
+              }
+            });
+
+            const removeBtn = renderButton({
+              label: '',
+              icon: 'trash-2',
+              variant: 'ghost',
+              size: 'sm',
+              ariaLabel: 'Remove budget item',
+              disabled: grantDraft.budgetItems.length <= 1,
+              onClick: () => {
+                if (grantDraft.budgetItems.length <= 1) return;
+                grantDraft.budgetItems.splice(idx, 1);
+                renderBudgetRows();
+                updateTotal();
+              }
+            });
+
+            line.append(descIn, amtCtrl.element, removeBtn);
+            rowsHost.appendChild(line);
+          });
+          updateTotal();
+        };
+        renderBudgetRows();
+
+        const addRowBtn = renderButton({
+          label: 'Add budget item',
+          variant: 'secondary',
+          size: 'sm',
+          icon: 'plus',
+          onClick: () => {
+            grantDraft.budgetItems.push({ item: '', amount: null });
+            renderBudgetRows();
+          }
+        });
+
+        const errEl = document.createElement('p');
+        errEl.className = 'field-error hidden';
+
+        const footer = document.createElement('div');
+        footer.className = 'pt-4 border-t border-border flex items-center justify-between gap-2';
+        footer.append(
+          renderButton({
+            label: 'Back',
+            variant: 'secondary',
+            size: 'sm',
+            icon: 'chevron-left',
+            onClick: () => {
+              grantDraft.step = 0;
+              renderGrantWorkspaceCard();
+            }
+          }),
+          renderButton({
+            label: 'Continue to payout',
+            variant: 'primary',
+            size: 'sm',
+            icon: 'arrow-right',
+            type: 'submit'
+          })
+        );
+
+        form.append(intro, rowsHost, addRowBtn, errEl, footer);
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          errEl.classList.add('hidden');
+          const validRows = grantDraft.budgetItems.filter((r) => String(r.item || '').trim() && Number(r.amount || 0) > 0);
+          if (validRows.length === 0) {
+            errEl.textContent = 'Add at least one budget line item with a description and positive NGN amount.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          const incomplete = grantDraft.budgetItems.some((r) => (String(r.item || '').trim() && !(Number(r.amount || 0) > 0)) || (!String(r.item || '').trim() && Number(r.amount || 0) > 0));
+          if (incomplete) {
+            errEl.textContent = 'Complete both description and amount for each budget line item, or remove blank rows.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          grantDraft.budgetItems = validRows.map((r) => ({ item: String(r.item).trim(), amount: Number(r.amount) }));
+          grantDraft.step = 2;
+          renderGrantWorkspaceCard();
+        });
+
+        appCard.appendChild(form);
+      } else if (grantDraft.step === 2) {
+        const form = document.createElement('form');
+        form.className = 'space-y-4';
+
         const paySel = renderSelect({
           value: grantDraft.payoutMethod,
-          options: PAYOUT_OPTIONS,
-          onChange: (val) => { grantDraft.payoutMethod = val; }
-        });
-        metaGrid.append(
-          renderFormField({ label: 'Use of funds category', required: true, control: catSel }),
-          renderFormField({ label: 'Preferred payout method', required: true, control: paySel })
-        );
-        form.appendChild(metaGrid);
-
-        const dynGrid = document.createElement('div');
-        dynGrid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4';
-        const controllers = {};
-
-        for (const f of fields) {
-          const savedVal = grantDraft.fields[f.key];
-          if (f.type === 'textarea') {
-            const ctrl = renderTextarea({ rows: 3, value: savedVal || '' });
-            controllers[f.key] = { def: f, get: () => ctrl.value.trim() };
-            const fieldWrap = renderFormField({ label: f.label, required: Boolean(f.required), control: ctrl });
-            fieldWrap.classList.add('sm:col-span-2');
-            dynGrid.appendChild(fieldWrap);
-          } else if (f.type === 'money') {
-            const m = renderMoneyInput({ value: savedVal ?? '' });
-            controllers[f.key] = { def: f, get: () => m.getValue() };
-            dynGrid.appendChild(renderFormField({ label: f.label, required: Boolean(f.required), control: m.element }));
-          } else if (f.type === 'number') {
-            const ctrl = renderInput({ type: 'number', value: savedVal ?? '' });
-            controllers[f.key] = { def: f, get: () => (ctrl.value === '' ? null : Number(ctrl.value)) };
-            dynGrid.appendChild(renderFormField({ label: f.label, required: Boolean(f.required), control: ctrl }));
-          } else {
-            const ctrl = renderInput({ type: 'text', value: savedVal || '' });
-            controllers[f.key] = { def: f, get: () => ctrl.value.trim() };
-            dynGrid.appendChild(renderFormField({ label: f.label, required: Boolean(f.required), control: ctrl }));
+          options: GRANT_PAYOUT_CHANNELS,
+          onChange: (val) => {
+            grantDraft.payoutMethod = val;
+            toggleBankFields();
           }
-        }
-        form.appendChild(dynGrid);
+        });
+
+        const bankSection = document.createElement('div');
+        bankSection.className = 'grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-[var(--radius)] bg-surface-muted/40 border border-border';
+
+        const bankIn = renderInput({
+          value: grantDraft.bankName,
+          placeholder: 'e.g. Moniepoint MFB',
+          onInput: (v) => { grantDraft.bankName = v; }
+        });
+        const acctNumIn = renderInput({
+          value: grantDraft.accountNumber,
+          placeholder: '10-digit NUBAN',
+          onInput: (v) => { grantDraft.accountNumber = v; }
+        });
+        const acctNameIn = renderInput({
+          value: grantDraft.accountName,
+          placeholder: 'Account holder name',
+          onInput: (v) => { grantDraft.accountName = v; }
+        });
+        bankSection.append(
+          renderFormField({ label: 'Bank name', required: true, control: bankIn }),
+          renderFormField({ label: 'Account number', required: true, control: acctNumIn }),
+          renderFormField({ label: 'Account name', required: true, control: acctNameIn })
+        );
+
+        const cashNote = document.createElement('div');
+        cashNote.className = 'p-3 rounded-[var(--radius)] bg-surface-muted/40 border border-border text-[12.5px] text-text-muted';
+        cashNote.textContent = 'Approved funds will be scheduled for signed cash collection at Asaba Main Office with valid ID.';
+
+        const toggleBankFields = () => {
+          const isTransfer = grantDraft.payoutMethod === 'bank_transfer';
+          bankSection.classList.toggle('hidden', !isTransfer);
+          cashNote.classList.toggle('hidden', isTransfer);
+        };
+        toggleBankFields();
 
         const docCtrl = renderFileInput({
           accept: 'image/*,.pdf',
-          label: 'Upload supporting quote or invoice (optional)',
+          label: 'Upload vendor quote, invoice or shop photo (optional)',
           helper: 'PNG, JPG or PDF · Max 500 KB',
           previewUrl: grantDraft.docDataUrl,
           onChange: (file, dataUrl) => {
@@ -735,78 +953,119 @@ async function initCustomerPortal() {
             grantDraft.docDataUrl = dataUrl || '';
           }
         });
-        form.appendChild(renderFormField({ label: 'Supporting document', control: docCtrl }));
+
+        const notesIn = renderTextarea({
+          rows: 2,
+          value: grantDraft.notes,
+          placeholder: 'Any helpful verification context (shop address, vendor contact, operating days)...',
+          onInput: (v) => { grantDraft.notes = v; }
+        });
 
         const declBox = renderCheckbox({
-          label: 'I confirm that the details provided are accurate and understand applications are reviewed against available grant pool funds.',
+          label: 'I confirm that all proposal details and budget figures are accurate and understand awards are subject to verification and Committee approval.',
           checked: grantDraft.declared,
           onChange: (checked) => { grantDraft.declared = checked; }
         });
-        form.appendChild(declBox);
 
         const errEl = document.createElement('p');
         errEl.className = 'field-error hidden';
-        form.appendChild(errEl);
 
         const footer = document.createElement('div');
-        footer.className = 'pt-4 border-t border-border flex justify-end';
-        footer.appendChild(renderButton({
-          label: 'Continue to review',
-          variant: 'primary',
-          size: 'sm',
-          icon: 'arrow-right',
-          type: 'submit'
-        }));
-        form.appendChild(footer);
+        footer.className = 'pt-4 border-t border-border flex items-center justify-between gap-2';
+        footer.append(
+          renderButton({
+            label: 'Back',
+            variant: 'secondary',
+            size: 'sm',
+            icon: 'chevron-left',
+            onClick: () => {
+              grantDraft.step = 1;
+              renderGrantWorkspaceCard();
+            }
+          }),
+          renderButton({
+            label: 'Continue to review',
+            variant: 'primary',
+            size: 'sm',
+            icon: 'arrow-right',
+            type: 'submit'
+          })
+        );
+
+        form.append(
+          renderFormField({ label: 'Preferred disbursement channel', required: true, control: paySel }),
+          bankSection,
+          cashNote,
+          renderFormField({ label: 'Supporting document', control: docCtrl }),
+          renderFormField({ label: 'Verification & shop notes (optional)', control: notesIn }),
+          declBox,
+          errEl,
+          footer
+        );
 
         form.addEventListener('submit', (e) => {
           e.preventDefault();
           errEl.classList.add('hidden');
-          const collected = {};
-          for (const [k, entry] of Object.entries(controllers)) {
-            const v = entry.get();
-            if (entry.def.required && (v === '' || v === null || v === undefined || v === 0)) {
-              errEl.textContent = `${entry.def.label} is required.`;
+          if (grantDraft.payoutMethod === 'bank_transfer') {
+            if (!bankIn.value.trim() || !acctNumIn.value.trim() || !acctNameIn.value.trim()) {
+              errEl.textContent = 'Complete bank name, account number, and account name for transfer payout.';
               errEl.classList.remove('hidden');
               return;
             }
-            collected[k] = v;
           }
           if (!grantDraft.declared) {
-            errEl.textContent = 'Please confirm the declaration before continuing.';
+            errEl.textContent = 'Please confirm the accuracy declaration before reviewing.';
             errEl.classList.remove('hidden');
             return;
           }
-          grantDraft.fields = collected;
-          grantDraft.step = 1;
+          grantDraft.bankName = bankIn.value.trim();
+          grantDraft.accountNumber = acctNumIn.value.trim();
+          grantDraft.accountName = acctNameIn.value.trim();
+          grantDraft.notes = notesIn.value.trim();
+          grantDraft.step = 3;
           renderGrantWorkspaceCard();
         });
 
         appCard.appendChild(form);
       } else {
-        const payLabel = PAYOUT_OPTIONS.find((p) => p.value === grantDraft.payoutMethod)?.label || grantDraft.payoutMethod;
-        const summaryItems = [
-          { label: 'Applicant', value: `${cus.name} (${formatPhone(cus.phone)})` },
-          { label: 'Verified streak', value: `${savedMonths} continuous months` },
-          { label: 'Category', value: grantDraft.category },
-          { label: 'Payout preference', value: payLabel }
-        ];
-        for (const f of fields) {
-          const val = grantDraft.fields[f.key];
-          if (val !== undefined && val !== null && val !== '') {
-            summaryItems.push({
-              label: f.label,
-              value: f.type === 'money' ? formatMoney(val) : String(val)
-            });
-          }
-        }
-        if (grantDraft.docFileName) {
-          summaryItems.push({ label: 'Attachment', value: grantDraft.docFileName });
-        }
+        const payLabel = GRANT_PAYOUT_CHANNELS.find((p) => p.value === grantDraft.payoutMethod)?.label || grantDraft.payoutMethod;
+        const totalReq = grantDraft.budgetItems.reduce((s, r) => s + Number(r.amount || 0), 0);
+        const payoutDesc = grantDraft.payoutMethod === 'bank_transfer'
+          ? `${payLabel} · ${grantDraft.bankName} (${grantDraft.accountNumber})`
+          : `${payLabel} · Asaba Main Office`;
 
         const reviewCard = document.createElement('div');
-        reviewCard.className = 'border border-border rounded-xl p-4 bg-surface-muted/40';
-        reviewCard.appendChild(renderKvList({ items: summaryItems }));
+        reviewCard.className = 'border border-border rounded-xl p-4 bg-surface-muted/40 space-y-4';
+        reviewCard.appendChild(renderKvList({
+          items: [
+            { label: 'Applicant', value: `${cus.name} (${formatPhone(cus.phone)})` },
+            { label: 'Verified streak', value: `${savedMonths} continuous months` },
+            { label: 'Category & window', value: `${grantDraft.category} · ${grantDraft.timelineDays} days` },
+            { label: 'Proposal headline', value: grantDraft.title },
+            { label: 'Business case', value: grantDraft.purpose },
+            { label: 'Expected outcome', value: grantDraft.impactSummary },
+            { label: 'Disbursement target', value: payoutDesc },
+            ...(grantDraft.docFileName ? [{ label: 'Attachment', value: grantDraft.docFileName }] : [])
+          ]
+        }));
+
+        const budgetTable = document.createElement('div');
+        budgetTable.className = 'border border-border rounded-[var(--radius)] overflow-hidden bg-surface';
+        budgetTable.innerHTML = `
+          <table class="table">
+            <thead><tr><th>Line item</th><th class="num">Amount</th><th class="num">Share</th></tr></thead>
+            <tbody>
+              ${grantDraft.budgetItems.map((b) => {
+                const pct = totalReq > 0 ? Math.round((Number(b.amount) / totalReq) * 100) : 0;
+                return `<tr><td>${escapeHtml(b.item)}</td><td class="num tabular-nums">${escapeHtml(formatMoney(b.amount))}</td><td class="num text-text-muted tabular-nums">${pct}%</td></tr>`;
+              }).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="font-semibold bg-surface-muted/60"><td>Total requested</td><td class="num tabular-nums">${escapeHtml(formatMoney(totalReq))}</td><td class="num tabular-nums">100%</td></tr>
+            </tfoot>
+          </table>
+        `;
+        reviewCard.appendChild(budgetTable);
 
         const errEl = document.createElement('p');
         errEl.className = 'field-error hidden';
@@ -820,13 +1079,13 @@ async function initCustomerPortal() {
           size: 'sm',
           icon: 'chevron-left',
           onClick: () => {
-            grantDraft.step = 0;
+            grantDraft.step = 2;
             renderGrantWorkspaceCard();
           }
         });
 
         const submitBtn = renderButton({
-          label: 'Submit application',
+          label: 'Submit proposal',
           variant: 'primary',
           size: 'sm',
           icon: 'check',
@@ -834,23 +1093,31 @@ async function initCustomerPortal() {
             errEl.classList.add('hidden');
             submitBtn.disabled = true;
             try {
-              const values = grantDraft.fields;
-              const metaParts = [`Category: ${grantDraft.category}`, `Payout: ${payLabel}`];
-              if (grantDraft.docFileName) metaParts.push(`Attachment: ${grantDraft.docFileName}`);
-              const userNotes = String(values.notes || '').trim();
-              const combinedNotes = [metaParts.join(' · '), userNotes].filter(Boolean).join('\n');
-
               await grantsService.apply({
                 customerId: session.userId,
-                requestedAmount: Number(values.requestedAmount || 0),
-                purpose: String(values.purpose || Object.values(values).find((x) => typeof x === 'string') || 'Grant application'),
-                notes: combinedNotes
+                title: grantDraft.title,
+                category: grantDraft.category,
+                purpose: grantDraft.purpose,
+                impactSummary: grantDraft.impactSummary,
+                timelineDays: Number(grantDraft.timelineDays || 60),
+                budgetItems: grantDraft.budgetItems,
+                requestedAmount: totalReq,
+                payoutMethod: grantDraft.payoutMethod,
+                payoutDetails: {
+                  bankName: grantDraft.bankName,
+                  accountNumber: grantDraft.accountNumber,
+                  accountName: grantDraft.accountName,
+                  branch: 'Asaba Main Office'
+                },
+                attachmentName: grantDraft.docFileName,
+                attachmentDataUrl: grantDraft.docDataUrl,
+                notes: grantDraft.notes
               });
-              toast.success(`${grantLabel} application submitted for review`);
+              toast.success(`${grantLabel} proposal submitted for Stage 1 review`);
               await loadPortalData();
               renderPortal();
             } catch (err) {
-              errEl.textContent = err?.message || 'Unable to submit application.';
+              errEl.textContent = err?.message || 'Unable to submit proposal.';
               errEl.classList.remove('hidden');
               submitBtn.disabled = false;
             }
@@ -871,11 +1138,16 @@ async function initCustomerPortal() {
     polCard.className = 'card p-5 space-y-3';
     polCard.innerHTML = `
       <div class="flex items-start justify-between gap-2 pb-2 border-b border-border">
-        <div class="section-title">${escapeHtml(grantLabel)} policy</div>
+        <div class="section-title">${escapeHtml(grantLabel)} review stages</div>
         <span class="mw-badge mw-badge-info">Profit-funded</span>
       </div>
       <p class="text-[13px] text-text-muted">${escapeHtml(policy.policySummary || 'Eligible continuous savers may apply for a profit-funded grant.')}</p>
-      ${policy.reviewProcessText ? `<p class="text-[12.5px] text-text-muted">${escapeHtml(policy.reviewProcessText)}</p>` : ''}
+      <div class="text-[12px] text-text-muted space-y-1">
+        <div>1. <strong class="text-text">Submitted</strong> — Completeness & pool eligibility check</div>
+        <div>2. <strong class="text-text">Verification</strong> — Field premises & vendor quote check</div>
+        <div>3. <strong class="text-text">Committee review</strong> — 100-pt technical scorecard & award sizing</div>
+        <div>4. <strong class="text-text">Approved & Disbursed</strong> — Bank transfer or branch release</div>
+      </div>
       ${contDef ? `<p class="text-[12px] text-text-muted border-t border-border pt-2.5">${escapeHtml(contDef)}</p>` : ''}
       <div class="p-3 border border-border rounded-[var(--radius)] bg-surface-muted text-[12.5px] text-text">
         ${escapeHtml((elig.reasons || [])[0] || `Streak verified: ${savedMonths} months`)}
@@ -883,7 +1155,7 @@ async function initCustomerPortal() {
     `;
     rightCol.appendChild(polCard);
 
-    // Right Column Card 2: Application History + Detail Drawer
+    // Right Column Card 2: Application History + Live Stage Tracker Drawer
     const histCard = document.createElement('section');
     histCard.className = 'card p-5 space-y-3';
     const histHead = document.createElement('div');
@@ -893,7 +1165,7 @@ async function initCustomerPortal() {
 
     if (state.grantApps.length === 0) {
       histCard.appendChild(renderEmptyState({
-        message: `No ${grantLabel.toLowerCase()} applications submitted yet.`
+        message: `No ${grantLabel.toLowerCase()} proposals submitted yet.`
       }));
     } else {
       const list = document.createElement('div');
@@ -906,45 +1178,102 @@ async function initCustomerPortal() {
 
         const top = document.createElement('div');
         top.className = 'flex items-start justify-between gap-2';
-        const titleEl = document.createElement('span');
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'min-w-0';
+        const catEl = document.createElement('div');
+        catEl.className = 'text-[11px] font-medium text-text-muted uppercase tracking-wide';
+        catEl.textContent = app.category || 'Grant proposal';
+        const titleEl = document.createElement('div');
         titleEl.className = 'text-[13.5px] font-medium text-text line-clamp-1';
-        titleEl.textContent = app.purpose || `${grantLabel} application`;
+        titleEl.textContent = app.title || app.purpose || `${grantLabel} application`;
+        titleWrap.append(catEl, titleEl);
+
         const amtEl = document.createElement('span');
         amtEl.className = 'text-[13.5px] font-semibold tabular-nums text-text shrink-0';
         amtEl.textContent = formatMoney(app.approvedAmount || app.requestedAmount);
-        top.append(titleEl, amtEl);
+        top.append(titleWrap, amtEl);
 
         const bottom = document.createElement('div');
         bottom.className = 'flex items-center justify-between gap-2';
         const dateEl = document.createElement('span');
-        dateEl.className = 'text-[12px] text-text-muted';
-        dateEl.textContent = formatDate(app.createdAt);
+        dateEl.className = 'text-[12px] text-text-muted tabular-nums';
+        dateEl.textContent = `${formatDate(app.createdAt)} · ${(app.budgetItems || []).length} items`;
         bottom.append(grantStatusBadge(app.status || 'pending'), dateEl);
 
         btn.append(top, bottom);
         btn.addEventListener('click', () => {
           const detailBody = document.createElement('div');
           detailBody.className = 'space-y-4';
+
+          // Live stage progress stepper
+          const progressBox = document.createElement('div');
+          progressBox.className = 'p-3.5 border border-border rounded-xl bg-surface-muted/40';
+          if (app.status === 'declined') {
+            progressBox.innerHTML = `<div class="text-[13px] font-medium text-danger">Application declined</div><div class="text-[12.5px] text-text-muted mt-0.5">${escapeHtml(app.decisionNote || 'Deferred to next grant cycle.')}</div>`;
+          } else {
+            const idx = GRANT_STAGE_META[app.status]?.stepIndex ?? 0;
+            progressBox.appendChild(renderStepper({
+              currentIndex: app.status === 'disbursed' ? 5 : idx,
+              steps: GRANT_STAGE_ORDER.map((k) => ({ label: GRANT_STAGE_META[k].shortLabel }))
+            }));
+          }
+          detailBody.appendChild(progressBox);
+
           const items = [
-            { label: 'Application ID', value: app.id },
-            { label: 'Status', value: STATUS_LABELS[app.status] || app.status },
-            { label: 'Purpose', value: app.purpose || '—' },
-            { label: 'Requested amount', value: formatMoney(app.requestedAmount) },
-            { label: 'Submitted on', value: formatDate(app.createdAt) }
+            { label: 'Application ID', value: app.id.toUpperCase() },
+            { label: 'Current stage', value: STATUS_LABELS[app.status] || app.status },
+            { label: 'Category', value: `${app.category || '—'} (${app.timelineDays || 60} days)` },
+            { label: 'Proposal', value: app.title || app.purpose || '—' },
+            { label: 'Business case', value: app.purpose || '—' },
+            ...(app.impactSummary ? [{ label: 'Expected outcome', value: app.impactSummary }] : []),
+            { label: 'Requested amount', value: formatMoney(app.requestedAmount), numeric: true },
+            ...(app.approvedAmount ? [{ label: 'Approved award', value: formatMoney(app.approvedAmount), numeric: true }] : []),
+            ...(app.decisionNote ? [{ label: 'Reviewer note', value: app.decisionNote }] : []),
+            ...(app.disbursementReference ? [{ label: 'Disbursement reference', value: app.disbursementReference }] : [])
           ];
-          if (app.approvedAmount) items.push({ label: 'Approved amount', value: formatMoney(app.approvedAmount) });
-          if (app.notes) items.push({ label: 'Notes', value: app.notes });
-          if (app.decisionNote) items.push({ label: 'Decision note', value: app.decisionNote });
 
           const kvCard = document.createElement('div');
           kvCard.className = 'border border-border rounded-xl bg-surface px-4 py-1';
           kvCard.appendChild(renderKvList({ items }));
           detailBody.appendChild(kvCard);
 
+          if (Array.isArray(app.budgetItems) && app.budgetItems.length > 0) {
+            const bCard = document.createElement('div');
+            bCard.className = 'border border-border rounded-xl overflow-hidden bg-surface';
+            bCard.innerHTML = `
+              <table class="table">
+                <thead><tr><th>Budget item</th><th class="num">Amount</th></tr></thead>
+                <tbody>
+                  ${app.budgetItems.map((b) => `<tr><td>${escapeHtml(b.item)}</td><td class="num tabular-nums">${escapeHtml(formatMoney(b.amount))}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            `;
+            detailBody.appendChild(bCard);
+          }
+
+          if (Array.isArray(app.stageHistory) && app.stageHistory.length > 0) {
+            const hCard = document.createElement('div');
+            hCard.className = 'border border-border rounded-xl p-4 bg-surface space-y-2.5';
+            hCard.innerHTML = '<div class="text-[13px] font-semibold text-text">Stage timeline</div>';
+            for (const ev of [...app.stageHistory].reverse()) {
+              const row = document.createElement('div');
+              row.className = 'flex items-start justify-between gap-3 text-[12px] border-t border-border pt-2';
+              row.innerHTML = `
+                <div>
+                  <div class="font-medium text-text">${escapeHtml(ev.label)}</div>
+                  ${ev.note ? `<div class="text-text-muted">${escapeHtml(ev.note)}</div>` : ''}
+                </div>
+                <span class="text-text-muted tabular-nums shrink-0">${escapeHtml(formatDateTime(ev.at))}</span>
+              `;
+              hCard.appendChild(row);
+            }
+            detailBody.appendChild(hCard);
+          }
+
           openDrawer({
             title: `${grantLabel} application`,
             subtitle: `${STATUS_LABELS[app.status] || app.status} · ${formatDate(app.createdAt)}`,
-            width: 'md',
+            width: 'lg',
             content: detailBody
           });
         });
